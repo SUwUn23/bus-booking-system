@@ -81,17 +81,6 @@ dotnet test BusBooking.slnx --filter FullyQualifiedName~GiuChoDongThoi
 Test bắn 8 yêu cầu đồng thời vào cùng một ghế, kiểm tra trực tiếp trong CSDL:
 đúng 1 yêu cầu thắng, 1 vé còn sống, 1 đơn được tạo.
 
-## Khác gì bản gốc
-
-| Mục | Bản gốc | Bản này |
-|---|---|---|
-| Tài liệu báo cáo, sơ đồ, ảnh chụp báo cáo | có | không |
-| `BusBooking/02-booking` … `06-admin` (code cũ tham khảo) | có | không |
-| `bin/`, `obj/`, `publish/` | có | không — build lại |
-| `App_Data/` (khoá Data Protection, dữ liệu sinh lúc chạy) | có | không — tự sinh khoá mới |
-| `appsettings.json` | có | có (chép nguyên) |
-| Git | repo `SUwUn23/BusBooking` | chưa init |
-
 ## Ghi chú
 
 - `appsettings.json` **không** commit (chứa mật khẩu CSDL, HashSecret VNPay, mật
