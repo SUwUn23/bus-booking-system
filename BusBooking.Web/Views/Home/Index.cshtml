@@ -1,0 +1,315 @@
+@model TimKiemVm
+@{
+    ViewData["Title"] = "Đặt vé xe khách liên tỉnh";
+    var dsBen = (IReadOnlyList<BenXeDto>)ViewBag.DanhSachBen;
+    var noiBat = (IReadOnlyList<TuyenNoiBatDto>)ViewBag.TuyenNoiBat;
+    var dsNhaXe = (IReadOnlyList<NhaXeDto>)ViewBag.NhaXe;
+    var dsBenNoiBat = (IReadOnlyList<BenXeNoiBatDto>)ViewBag.BenXeNoiBat;
+    var danhGiaMoi = ViewBag.DanhGiaMoi as IReadOnlyList<DanhGia> ?? Array.Empty<DanhGia>();
+}
+
+<!-- ========== HERO + SEARCH CARD (card nằm trong banner để ảnh phủ kín) ========== -->
+<section class="hero-bus" aria-label="Banner">
+    <div class="hero-bus-bg"></div>
+    <div class="hero-bus-overlay"></div>
+    <div class="container hero-bus-content">
+        @* Tiêu đề cũ "Đặt vé xe khách dễ dàng" là câu mà bất kỳ trang đặt chỗ nào
+           cũng viết được. Câu mới nói đúng hai thứ chỉ sản phẩm này làm: chọn được
+           ghế trên sơ đồ xe thật, và giá hiển thị là giá cuối cùng (điều dải cam
+           kết "Không phí ẩn" bên dưới cũng đang nói). *@
+        <h1 class="hero-title">Ghế bạn chọn.<br>Giá bạn thấy.</h1>
+        @* Ba ý dưới đây KHÔNG lặp dải lợi ích ngay bên dưới (dải đó đã nói
+           "Chắc chắn có chỗ · Vé điện tử QR · Nhiều ưu đãi · Thanh toán linh hoạt"),
+           nên bỏ "vé QR" khỏi đây và thay bằng "giữ chỗ 10 phút". *@
+        <p class="hero-sub">
+            Sơ đồ ghế thật của từng chuyến · giá hiển thị là giá cuối cùng ·
+            giữ chỗ 10 phút khi thanh toán.
+        </p>
+    </div>
+
+    <div class="container hero-bus-search">
+        <div class="search-card search-card--horizon">
+        <div class="sc-head">
+            <div class="sc-title">Tìm chuyến xe</div>
+        </div>
+
+        <form class="search-form search-form--horizon" method="get" asp-controller="ChuyenXe" asp-action="TimKiem" id="searchForm">
+            <div class="sf-row">
+                <div class="loc-picker" id="locPicker">
+                    <div class="loc-box" data-side="di" tabindex="0" role="button"
+                         aria-haspopup="listbox" aria-expanded="false" aria-controls="locPop">
+                        <span class="loc-ico loc-ico--from" aria-hidden="true"></span>
+                        <div class="loc-txt">
+                            <span class="loc-label">Nơi xuất phát</span>
+                            <span class="loc-value" id="locDiText">Chọn điểm đi</span>
+                        </div>
+                    </div>
+
+                    <button type="button" class="loc-swap" id="locSwap"
+                            aria-label="Đổi điểm đi và điểm đến" title="Đổi chiều">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 4 3 8l4 4"/><path d="M3 8h13a4 4 0 0 1 0 8h-1"/>
+                            <path d="M17 20l4-4-4-4"/><path d="M21 16H8a4 4 0 0 1 0-8h1"/>
+                        </svg>
+                    </button>
+
+                    <div class="loc-box" data-side="den" tabindex="0" role="button"
+                         aria-haspopup="listbox" aria-expanded="false" aria-controls="locPop">
+                        <span class="loc-ico loc-ico--to" aria-hidden="true"></span>
+                        <div class="loc-txt">
+                            <span class="loc-label">Nơi đến</span>
+                            <span class="loc-value" id="locDenText">Chọn điểm đến</span>
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="maBenDi" id="maBenDi" value="" />
+                    <input type="hidden" name="maBenDen" id="maBenDen" value="" />
+
+                    <div class="loc-pop" id="locPop" role="listbox" hidden></div>
+
+                    <div id="locData" hidden>
+                        @foreach (var b in dsBen)
+                        {
+                            <span data-ma="@b.MaBen" data-ten="@b.TenBen"
+                                  data-tinh="@b.TinhThanh"></span>
+                        }
+                    </div>
+                </div>
+
+                <div class="sf-sep" aria-hidden="true"></div>
+
+                <div class="sf-date-flat">
+                    @await Html.PartialAsync("_DatePicker",
+                        new DatePickerVm("ngayDi", "ngayDi", Model.NgayDi, "Ngày đi"))
+                </div>
+
+                <button type="submit" class="btn btn-dark btn-search">
+                    Tìm chuyến
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+        </form>
+        </div>
+    </div>
+</section>
+
+<!-- ========== BENEFIT STRIP ========== -->
+<section class="benefit-strip">
+    <div class="container">
+        <div class="bs-row">
+            <div class="bs-item">
+                <img class="ico-img" src="~/images/ui/benefit-guarantee.svg" alt="" width="21" height="21" />
+                Chắc chắn có chỗ
+            </div>
+            @* Chỉ hứa "Hỗ trợ 24/7" khi thật sự có kênh liên hệ. Cấu hình Support để
+               trống thì đổi sang một lời hứa đúng — vé QR gửi qua email là thứ hệ
+               thống luôn làm được, còn hotline 24/7 thì không. *@
+            <div class="bs-item">
+                <img class="ico-img" src="~/images/ui/benefit-support.svg" alt="" width="21" height="21" />
+                @(Support.Value.CoHotline || Support.Value.CoEmail ? "Hỗ trợ 24/7" : "Vé điện tử QR")
+            </div>
+            <div class="bs-item">
+                <img class="ico-img" src="~/images/ui/benefit-offers.svg" alt="" width="21" height="21" />
+                Nhiều ưu đãi
+            </div>
+            <div class="bs-item">
+                <img class="ico-img" src="~/images/ui/benefit-payment.svg" alt="" width="21" height="21" />
+                Thanh toán linh hoạt
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ========== TOP ROUTES ========== -->
+<section class="section">
+    <div class="container">
+        <div class="section-head">
+            <h2>Tuyến đường phổ biến</h2>
+            <p>Được đặt nhiều nhất trong 7 ngày tới</p>
+        </div>
+
+        <div class="carousel" data-carousel>
+            <button type="button" class="car-btn car-prev" aria-label="Tuyến trước">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+
+            <div class="car-track">
+                @foreach (var t in noiBat)
+                {
+                    var anh = TuyenAnh.Anh(t.MaCode);
+                    var anhNho = TuyenAnh.AnhNho(t.MaCode);
+                    var lop = "linear-gradient(180deg, rgba(6,14,24,0) 28%, rgba(6,14,24,.88) 100%)";
+                    /* Hai khai báo background-image: bản url() đơn là fallback cho
+                       trình duyệt không hiểu image-set(); bản sau thắng khi hợp lệ,
+                       và cho máy 1x tải bản 400px nhẹ hơn ~3 lần. */
+                    var nen = string.IsNullOrEmpty(anh)
+                        ? $"linear-gradient(135deg, {TuyenAnh.Mau(t.MaCode)}, #16283c)"
+                        : $"{lop}, url('{anh}')";
+                    var nenSet = string.IsNullOrEmpty(anh)
+                        ? nen
+                        : $"{lop}, image-set(url('{anhNho}') 1x, url('{anh}') 2x)";
+
+                    <a class="route-tile" style="background-image: @nen; background-image: @nenSet;"
+                       asp-controller="ChuyenXe" asp-action="TimKiem"
+                       asp-route-maBenDi="@t.MaBenDi"
+                       asp-route-maBenDen="@t.MaBenDen"
+                       asp-route-ngayDi="@MuiGio.Today.AddDays(1).ToString("yyyy-MM-dd")">
+                        <div class="route-tile-body">
+                            <div class="route-tile-name">@t.TenTuyen</div>
+                            <div class="route-tile-price">Từ @t.GiaTu.ToString("N0")đ</div>
+                        </div>
+                    </a>
+                }
+            </div>
+
+            <button type="button" class="car-btn car-next" aria-label="Tuyến sau">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+        </div>
+    </div>
+</section>
+
+<!-- ========== BUS STATIONS ========== -->
+@if (dsBenNoiBat.Count > 0)
+{
+    <section class="section" style="padding-top:0;">
+        <div class="container">
+            <div class="section-head">
+                <h2>Bến xe khách</h2>
+                <p>Các bến xe lớn, tuyến nhiều chuyến nhất trên BusBooking</p>
+            </div>
+
+            <div class="carousel" data-carousel>
+                <button type="button" class="car-btn car-prev" aria-label="Bến xe trước">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                </button>
+
+                <div class="car-track">
+                    @foreach (var b in dsBenNoiBat)
+                    {
+                        var anh = BenXeAnh.Anh(b.MaCode);
+                        var anhNho = BenXeAnh.AnhNho(b.MaCode);
+                        var lop = "linear-gradient(180deg, rgba(6,14,24,0) 42%, rgba(6,14,24,.72) 100%)";
+                        var nen = string.IsNullOrEmpty(anh)
+                            ? $"linear-gradient(135deg, {BenXeAnh.Mau(b.MaCode)}, #0d1b2a)"
+                            : $"{lop}, url('{anh}')";
+                        var nenSet = string.IsNullOrEmpty(anh)
+                            ? nen
+                            : $"{lop}, image-set(url('{anhNho}') 1x, url('{anh}') 2x)";
+
+                        <a class="ben-tile" style="background-image: @nen; background-image: @nenSet;"
+                           asp-controller="ChuyenXe" asp-action="TimKiem"
+                           asp-route-maBenDi="@b.MaBen"
+                           asp-route-ngayDi="@MuiGio.Today.AddDays(1).ToString("yyyy-MM-dd")"
+                           title="@b.TenBen — @b.TinhThanh">
+                            @if (string.IsNullOrEmpty(anh))
+                            {
+                                <span class="ben-tile-ico" aria-hidden="true">
+                                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6 18v2M18 18v2M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M7 13h.01M17 13h.01"/></svg>
+                                </span>
+                            }
+                            <div class="ben-tile-body">
+                                <div class="ben-tile-name">@b.TenBen</div>
+                                <div class="ben-tile-sub">@b.SoTuyen tuyến · @b.TinhThanh</div>
+                            </div>
+                        </a>
+                    }
+                </div>
+
+                <button type="button" class="car-btn car-next" aria-label="Bến xe sau">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- ========== OPERATORS ========== -->
+@if (dsNhaXe.Count > 0)
+{
+    <section class="section" style="padding-top:0;">
+        <div class="container">
+            <div class="section-head section-head--row">
+                <div>
+                    <h2>Nhà xe đồng hành</h2>
+                    <p>Đối tác vận hành trên BusBooking, xếp theo điểm đánh giá</p>
+                </div>
+            </div>
+
+            <div class="carousel" data-carousel>
+                <button type="button" class="car-btn car-prev" aria-label="Nhà xe trước">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                </button>
+
+                <div class="car-track">
+                    @foreach (var n in dsNhaXe)
+                    {
+                        <div class="op-card">
+                            <div class="op-photo">
+                                @if (!string.IsNullOrEmpty(n.AnhUrl))
+                                {
+                                    <img src="@n.AnhUrl" alt="@n.TenNhaXe" loading="lazy" />
+                                }
+                            </div>
+                            <div class="op-meta">
+                                <span class="op-logo" style="background:@n.MauLogo">@n.ChuVietTat</span>
+                                <div style="min-width:0;">
+                                    <div class="op-name">@n.TenNhaXe</div>
+                                    <div class="op-rate">
+                                        <span class="star">★ @n.DiemDanhGia.ToString("0.0")</span>
+                                        <span>@n.SoDanhGia.ToString("N0") đánh giá</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <button type="button" class="car-btn car-next" aria-label="Nhà xe sau">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- ========== 5 ĐÁNH GIÁ MỚI NHẤT ========== -->
+@if (danhGiaMoi.Count > 0)
+{
+    <section class="section" style="padding-top:0;">
+        <div class="container">
+            <div class="section-head section-head--row">
+                <div>
+                    <h2>Khách hàng nói gì</h2>
+                    <p>@danhGiaMoi.Count đánh giá mới nhất từ những chuyến đã đi</p>
+                </div>
+            </div>
+
+            <div class="review-home-grid">
+                @foreach (var d in danhGiaMoi)
+                {
+                    <div class="review-home-card">
+                        <div class="review-home-stars">
+                            @for (var i = 1; i <= 5; i++)
+                            {
+                                <span class="@(i <= d.SoSao ? "on" : "")">★</span>
+                            }
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(d.BinhLuan))
+                        {
+                            <p class="review-home-text">“@d.BinhLuan”</p>
+                        }
+
+                        <div class="review-home-meta">
+                            <b>@d.KhachHang.HoTen</b>
+                            <span>@d.NhaXe.TenNhaXe · @d.NgayTao.ToString("dd/MM/yyyy")</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+

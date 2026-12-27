@@ -1,0 +1,62 @@
+@using Microsoft.AspNetCore.Diagnostics
+@{
+    var ma = ViewData["Ma"] as int? ?? 0;
+
+    /* Khi UseStatusCodePagesWithReExecute chạy lại pipeline, Request.Path đã bị
+       đổi thành /Home/TrangLoi — đường dẫn gốc nằm trong feature này. Dùng nó để
+       giữ đúng khung giao diện: lỗi ở khu quản trị thì vẫn là khung quản trị. */
+    var goc = Context.Features.Get<IStatusCodeReExecuteFeature>()?.OriginalPath ?? string.Empty;
+    if (goc.StartsWith("/admin", StringComparison.OrdinalIgnoreCase))
+    {
+        Layout = "_AdminLayout";
+    }
+
+    // Câu chữ theo mã lỗi. 404 gặp nhiều nhất (link cũ, link bị cắt khi gửi qua
+    // tin nhắn, gõ sai một ký tự) nên nói rõ "không tìm thấy trang" thay vì
+    // "đã có lỗi xảy ra" — người dùng hiểu ngay là do đường dẫn.
+    var (tieuDe, moTa, icon) = ma switch
+    {
+        404 => ("Không tìm thấy trang này",
+                "Đường dẫn có thể đã bị đổi, bị cắt khi chia sẻ, hoặc gõ thiếu ký tự. "
+                + "Bạn kiểm tra lại link, hoặc về trang chủ để tìm chuyến xe.",
+                "🔍"),
+        403 => ("Bạn không có quyền xem trang này",
+                "Trang này cần quyền truy cập khác. Nếu bạn cho rằng đây là nhầm lẫn, "
+                + "hãy đăng nhập bằng tài khoản phù hợp.",
+                "🔒"),
+        400 => ("Yêu cầu không hợp lệ",
+                "Đường dẫn có tham số không đúng định dạng. Bạn thử mở lại từ trang chủ.",
+                "⚠️"),
+        _   => ("Đã có lỗi xảy ra",
+                "Yêu cầu của bạn không thể xử lý. Vui lòng thử lại, hoặc quay về trang chủ để tiếp tục.",
+                "⚠️")
+    };
+
+    ViewData["Title"] = tieuDe;
+    var laQuanTri = goc.StartsWith("/admin", StringComparison.OrdinalIgnoreCase);
+}
+
+<div class="container-narrow" style="padding:70px 20px; text-align:center;">
+    <div class="loi-icon" aria-hidden="true">@icon</div>
+    <h1 style="font-size:26px;">@tieuDe</h1>
+    <p style="color:var(--muted); max-width:46ch; margin:0 auto 24px;">
+        @moTa
+    </p>
+
+    @if (laQuanTri)
+    {
+        <a class="btn btn-primary" asp-controller="Admin" asp-action="Index">Về trang tổng quan</a>
+    }
+    else
+    {
+        <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Về trang chủ</a>
+    }
+
+    @if (ma == 404 && !laQuanTri)
+    {
+        <p style="margin-top:18px; font-size:13px; color:var(--muted);">
+            Đang tìm vé đã đặt?
+            <a asp-controller="DatVe" asp-action="TraCuu">Tra cứu vé bằng mã đơn</a>
+        </p>
+    }
+</div>

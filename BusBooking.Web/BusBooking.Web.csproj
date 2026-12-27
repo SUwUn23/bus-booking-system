@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Host shared (MonsterASP) không nhận được thư mục runtimes/*/native: upload
+       qua FTP lỗi "Could not start transfer", và app chết với DllNotFoundException
+       "Unable to load DLL 'Microsoft.Data.SqlClient.SNI.dll'". Dùng managed
+       networking của SqlClient để bỏ hẳn phụ thuộc DLL native — đổi lại tốc độ
+       không đáng kể với lưu lượng của site này, nhưng bản deploy gọn và không
+       còn phụ thuộc thư mục mà FTP không tạo được. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows" Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="4.18.2" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
+    <PackageReference Include="QRCoder" Version="1.8.1" />
+    <PackageReference Include="ZXing.Net.Bindings.ImageSharp.V2" Version="0.16.20" />
+  </ItemGroup>
+
+  <!-- ===================================================================
+       KHI PUBLISH: không mang dữ liệu sinh ra lúc chạy lên máy chủ
+       - App_Data/emails: email demo (chứa tên, mã đơn, mã QR của khách thật)
+       - App_Data/otp:    mã OTP đã phát
+       - screenshots:     ảnh chụp dùng cho báo cáo
+       Ứng dụng tự tạo lại thư mục khi chạy (Directory.CreateDirectory).
+       =================================================================== -->
+  <ItemGroup>
+    <Content Remove="App_Data\emails\**" />
+    <Content Remove="App_Data\otp\**" />
+    <None Remove="App_Data\emails\**" />
+    <None Remove="App_Data\otp\**" />
+
+    <!-- dp-keys: key ring Data Protection của MÁY DEV. Đẩy lên máy chủ thì mọi
+         cookie đăng nhập production sẽ bị ký bằng khóa dev — không được publish.
+         Máy chủ tự sinh key ring riêng ở lần chạy đầu tiên. -->
+    <Content Remove="App_Data\dp-keys\**" />
+    <None Remove="App_Data\dp-keys\**" />
+    <Content Remove="screenshots\**" />
+    <None Remove="screenshots\**" />
+
+    <!-- appsettings.Development.json có "Urls": "http://localhost:5080".
+         Nếu máy chủ lỡ đặt ASPNETCORE_ENVIRONMENT=Development thì site sẽ bind
+         vào localhost và không truy cập được từ ngoài -> không publish tệp này. -->
+    <Content Remove="appsettings.Development.json" />
+    <None Remove="appsettings.Development.json" />
+
+    <!-- .vs: bộ nhớ đệm của Visual Studio (FileContentIndex, DesignTimeBuild).
+         Không có tác dụng gì trên máy chủ, lại chứa đường dẫn tuyệt đối của máy
+         dev. Trước đây vẫn bị đẩy lên thành thư mục /vs/ và báo lỗi khi upload. -->
+    <Content Remove=".vs\**" />
+    <None Remove=".vs\**" />
+    <Content Remove="BusBooking.Web.slnx" />
+    <None Remove="BusBooking.Web.slnx" />
+
+    <!-- publish: bản publish CŨ nằm trong thư mục project (28/10). Không loại trừ
+         thì `dotnet publish` copy nó vào bản mới thành thư mục con /publish kèm
+         một appsettings.json cũ — rác, và dễ khiến người upload tưởng nhầm là
+         file cấu hình cần sửa. -->
+    <Content Remove="publish\**" />
+    <None Remove="publish\**" />
+  </ItemGroup>
+
+</Project>

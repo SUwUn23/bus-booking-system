@@ -1,0 +1,657 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Bảng điều khiển";
+
+    var kpi = (KpiDto)ViewBag.Kpi;
+    var nam = (int)ViewBag.Nam;
+    var dsTuyen = ViewBag.DanhSachTuyen as IReadOnlyList<TuyenXe> ?? Array.Empty<TuyenXe>();
+    var topTuyen = ViewBag.TopTuyen as IReadOnlyList<TopTuyenDto> ?? Array.Empty<TopTuyenDto>();
+    var topXe = ViewBag.TopXe as IReadOnlyList<TopXeDto> ?? Array.Empty<TopXeDto>();
+    var vanHanh = (VanHanhDto)ViewBag.VanHanh;
+    var hoatDong = ViewBag.HoatDong as IReadOnlyList<HoatDongDto> ?? Array.Empty<HoatDongDto>();
+
+    /* Khoảng mặc định: 7 ngày trước → 14 ngày tới. Trước đây là -30 → +7, tức 38
+       ngày mà phần lớn là quá khứ đã chạy xong (tỷ lệ lấp đầy của chuyến đã chạy
+       là số liệu lịch sử, không đổi được) — biểu đồ bị một đoạn phẳng dài lấn át
+       phần đang diễn ra. */
+    var tu30 = MuiGio.Today.AddDays(-7).ToString("yyyy-MM-dd");
+    var den7 = MuiGio.Today.AddDays(14).ToString("yyyy-MM-dd");
+}
+
+<div class="admin-top">
+    <div>
+        <h1>Bảng điều khiển</h1>
+        <p class="admin-sub">
+            Tình hình kinh doanh tháng @MuiGio.Today.Month/@MuiGio.Today.Year ·
+            cập nhật @MuiGio.Now.ToString("HH:mm") ngày @MuiGio.Now.ToString("dd/MM/yyyy").
+        </p>
+    </div>
+
+    <div class="adm-filterbar">
+        <label class="adm-field-label" for="sel-nam">Năm</label>
+        <select id="sel-nam" class="adm-select">
+            @for (var y = MuiGio.Today.Year; y >= MuiGio.Today.Year - 4; y--)
+            {
+                <option value="@y" selected="@(y == nam)">@y</option>
+            }
+        </select>
+
+        @* Xuất cả trang này ra một tệp CSV mở bằng Excel: tổng quan, doanh thu
+           theo tháng, top tuyến, top xe, vận hành. *@
+        <a class="btn btn-outline btn-sm" asp-action="XuatBaoCao" asp-route-nam="@nam">
+            <span aria-hidden="true">⭳</span> Xuất báo cáo
+        </a>
+    </div>
+</div>
+
+@* --- Việc cần xử lý: đặt lên trước số liệu vì đây là thứ phải làm ngay --- *@
+<div class="adm-action-grid">
+    <a class="adm-action is-warn"
+       asp-controller="Admin" asp-action="DonHang" asp-route-trangThai="0">
+        <span class="adm-action-ico" style="--ico:url('/images/ui/nav-orders.svg')" aria-hidden="true"></span>
+        <span class="adm-action-text">
+            <b>Đơn chờ thanh toán</b>
+            <span>Chưa trả tiền, tự huỷ khi hết hạn giữ chỗ</span>
+        </span>
+        <span class="adm-action-num">@kpi.DonChoThanhToan</span>
+    </a>
+
+    <a class="adm-action is-danger"
+       asp-controller="Admin" asp-action="DonHang" asp-route-choHoanTay="true">
+        <span class="adm-action-ico" style="--ico:url('/images/ui/benefit-guarantee.svg')" aria-hidden="true"></span>
+        <span class="adm-action-text">
+            <b>Chờ hoàn tiền</b>
+            <span>Đơn đã huỷ, cần chuyển khoản lại cho khách</span>
+        </span>
+        <span class="adm-action-num">@kpi.ChoHoanTay</span>
+    </a>
+
+    <a class="adm-action is-ok" asp-controller="Admin" asp-action="ThuTienMat">
+        <span class="adm-action-ico" style="--ico:url('/images/ui/benefit-payment.svg')" aria-hidden="true"></span>
+        <span class="adm-action-text">
+            <b>Thu tiền tại xe</b>
+            <span>@kpi.ChoThuTaiXe.ToString("N0")&nbsp;đ chưa thu · chưa tính vào doanh thu</span>
+        </span>
+        <span class="adm-action-num">@kpi.SoDonChoThuTaiXe</span>
+    </a>
+</div>
+
+@* --- Chỉ số chính --- *@
+<div class="kpi-grid">
+    <a class="kpi-card is-brand" asp-controller="Admin" asp-action="DonHang" asp-route-trangThai="1">
+        <div class="kpi-head">
+            <span class="kpi-ico" style="--ico:url('/images/ui/benefit-payment.svg')" aria-hidden="true"></span>
+            <span class="label">Doanh thu tháng này</span>
+        </div>
+        <div class="value">@kpi.DoanhThuThangNay.ToString("N0")<small> đ</small></div>
+        <div class="delta">
+            @if (kpi.TiLeTangTruong is { } tl)
+            {
+                /* null khi tháng trước không có doanh thu — lúc đó "+100%" là con
+                   số vô nghĩa, nên chỉ hiện số tuyệt đối. */
+                <span class="mom @(tl >= 0 ? "is-up" : "is-down")">
+                    @(tl >= 0 ? "▲" : "▼") @Math.Abs(tl).ToString("0.#")%
+                </span>
+                <span> so với cùng kỳ tháng trước, @MuiGio.Today.Day ngày (@kpi.DoanhThuThangTruoc.ToString("N0")&nbsp;đ)</span>
+            }
+            else
+            {
+                <span>Tháng trước chưa có doanh thu · @kpi.DonThangNay đơn đã thanh toán</span>
+            }
+        </div>
+    </a>
+
+    <a class="kpi-card is-ok" asp-controller="Admin" asp-action="DonHang" asp-route-trangThai="1">
+        <div class="kpi-head">
+            <span class="kpi-ico" style="--ico:url('/images/ui/icon-ticket.svg')" aria-hidden="true"></span>
+            <span class="label">Vé đã bán</span>
+        </div>
+        <div class="value">@kpi.VeThangNay.ToString("N0")<small> vé</small></div>
+        <div class="delta">Trong tháng @MuiGio.Today.Month</div>
+    </a>
+
+    <a class="kpi-card is-info" href="#lap-day">
+        <div class="kpi-head">
+            <span class="kpi-ico" style="--ico:url('/images/ui/nav-trips.svg')" aria-hidden="true"></span>
+            <span class="label">Tỷ lệ lấp đầy 7 ngày tới</span>
+        </div>
+        <div class="value">@kpi.TiLeLapDay<small> %</small></div>
+        <div class="delta">Đã chạy 7 ngày qua: <b>@kpi.TiLeLapDayQuaKhu%</b></div>
+    </a>
+
+    <a class="kpi-card" asp-controller="Admin" asp-action="Chuyen">
+        <div class="kpi-head">
+            <span class="kpi-ico" style="--ico:url('/images/ui/nav-route.svg')" aria-hidden="true"></span>
+            <span class="label">Chuyến sắp chạy</span>
+        </div>
+        <div class="value">@kpi.ChuyenSapChay.ToString("N0")<small> chuyến</small></div>
+        <div class="delta">@kpi.DonChoThanhToan đơn chờ thanh toán</div>
+    </a>
+</div>
+
+@* --- Doanh thu theo tháng --- *@
+<section class="chart-card">
+    <h2>Doanh thu theo tháng</h2>
+    <p class="sub">
+        Doanh thu thuần = đã thu − đã hoàn · Cột: triệu đồng · Đường: số đơn.
+        Tháng chưa tới được làm mờ.
+    </p>
+    <div class="chart-box"><canvas id="chart-doanh-thu"></canvas></div>
+</section>
+
+@* --- Tỷ lệ lấp đầy: bộ lọc dùng chung cho cả hai biểu đồ bên dưới --- *@
+<section class="chart-card" id="lap-day">
+    <div class="chart-head">
+        <div>
+            <h2>Tỷ lệ lấp đầy ghế</h2>
+            <p class="sub">Nét liền = đã chạy · nét đứt = sắp tới · chọn khoảng ngày và tuyến để xem</p>
+            <p class="chart-ghi-chu" id="ghi-chu-lap-day" hidden></p>
+        </div>
+
+        <div class="adm-filterbar">
+            <input type="text" id="tu-ngay" class="adm-input" data-datepicker
+                   value="@tu30" placeholder="dd/mm/yyyy" aria-label="Từ ngày" />
+            <span class="adm-field-label" aria-hidden="true">→</span>
+            <input type="text" id="den-ngay" class="adm-input" data-datepicker
+                   value="@den7" placeholder="dd/mm/yyyy" aria-label="Đến ngày" />
+            <select id="sel-tuyen" class="adm-select" aria-label="Lọc theo tuyến">
+                <option value="">Tất cả tuyến</option>
+                @foreach (var t in dsTuyen)
+                {
+                    <option value="@t.MaTuyen">@t.TenTuyen</option>
+                }
+            </select>
+            <button type="button" id="btn-lap-day" class="btn btn-outline btn-sm">Áp dụng bộ lọc</button>
+        </div>
+    </div>
+
+    <div class="chart-split">
+        <div>
+            <h3 class="chart-sub">Theo ngày</h3>
+            <div class="chart-box tall"><canvas id="chart-lap-day"></canvas></div>
+        </div>
+        <div>
+            <h3 class="chart-sub">Theo tuyến</h3>
+            <div class="chart-box route"><canvas id="chart-tuyen"></canvas></div>
+        </div>
+    </div>
+</section>
+
+@* --- Hiệu quả kinh doanh: top tuyến, top xe, vận hành, nhật ký --- *@
+<section class="chart-card" id="hieu-qua">
+    <div class="chart-head">
+        <div>
+            <h2>Hiệu quả kinh doanh</h2>
+            <p class="sub">Top tuyến tính theo doanh thu tháng này · top xe tính theo 21 ngày tới</p>
+        </div>
+    </div>
+
+    <div class="hq-grid">
+        @* --- Top tuyến --- *@
+        <div class="hq-panel">
+            <h3 class="chart-sub">Top 5 tuyến theo doanh thu</h3>
+            @if (topTuyen.Count == 0)
+            {
+                <p class="hq-rong">Chưa có doanh thu trong tháng này.</p>
+            }
+            else
+            {
+                var maxTuyen = topTuyen.Max(t => t.DoanhThu);
+                <ol class="hq-list">
+                    @foreach (var t in topTuyen)
+                    {
+                        var rong = maxTuyen == 0 ? 0 : (double)(t.DoanhThu * 100 / maxTuyen);
+                        <li class="hq-row">
+                            <div class="hq-row-head">
+                                <a class="hq-ten" asp-action="Chuyen" asp-route-maTuyen="@t.MaTuyen">@t.TenTuyen</a>
+                                <b class="hq-so">@t.DoanhThu.ToString("N0")<small> đ</small></b>
+                            </div>
+                            <div class="hq-bar"><span style="width:@rong.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+                            <div class="hq-row-foot">@t.SoVe vé · @t.SoChuyen chuyến</div>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+
+        @* --- Top xe --- *@
+        <div class="hq-panel">
+            <h3 class="chart-sub">Top 5 xe theo tỷ lệ lấp đầy</h3>
+            @if (topXe.Count == 0)
+            {
+                <p class="hq-rong">Chưa có chuyến nào trong 21 ngày tới.</p>
+            }
+            else
+            {
+                <ol class="hq-list">
+                    @foreach (var x in topXe)
+                    {
+                        <li class="hq-row">
+                            <div class="hq-row-head">
+                                <a class="hq-ten" asp-action="Xe" asp-route-tuKhoa="@x.BienSo">@x.BienSo</a>
+                                <b class="hq-so">@x.TiLe.ToString("0.#")<small> %</small></b>
+                            </div>
+                            <div class="hq-bar"><span style="width:@x.TiLe.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+                            <div class="hq-row-foot">@x.LoaiXe · @x.GheDaBan/@x.TongGhe ghế</div>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    </div>
+
+    @* --- Số liệu vận hành --- *@
+    <div class="hq-stats">
+        <a class="hq-stat" asp-action="DonHang" asp-route-trangThai="2">
+            <span class="hq-stat-num">@vanHanh.DonHuyThangNay</span>
+            <span class="hq-stat-label">Đơn huỷ tháng này</span>
+            <span class="hq-stat-sub">@vanHanh.TiLeHuy% trên @vanHanh.TongDonThangNay đơn</span>
+        </a>
+        <a class="hq-stat" asp-action="DonHang" asp-route-trangThai="0">
+            <span class="hq-stat-num">@vanHanh.DonChoThanhToan</span>
+            <span class="hq-stat-label">Đơn chờ thanh toán</span>
+            <span class="hq-stat-sub">@vanHanh.VeChuaThanhToan vé chưa thu tiền</span>
+        </a>
+        <a class="hq-stat" asp-action="Chuyen">
+            <span class="hq-stat-num">@vanHanh.ChuyenHoanThanh</span>
+            <span class="hq-stat-label">Chuyến đã hoàn thành</span>
+            <span class="hq-stat-sub">@vanHanh.ChuyenSapChay chuyến sắp chạy</span>
+        </a>
+    </div>
+
+    @* --- Nhật ký quản trị --- *@
+    <h3 class="chart-sub" style="margin-top:20px;">Hoạt động gần đây</h3>
+    @if (hoatDong.Count == 0)
+    {
+        <p class="hq-rong">Chưa có thao tác quản trị nào được ghi lại.</p>
+    }
+    else
+    {
+        <ul class="hq-log">
+            @foreach (var a in hoatDong)
+            {
+                var doiTuong = NhanHoatDong.DoiTuong(a.DoiTuong);
+                <li class="hq-log-item">
+                    <span class="hq-log-dot is-@NhanHoatDong.Nhom(a.HanhDong)" aria-hidden="true"></span>
+                    <span class="hq-log-time">@a.ThoiGian.ToString("dd/MM HH:mm")</span>
+                    <span class="hq-log-who">@a.NguoiThucHien</span>
+                    <span class="hq-log-act">@NhanHoatDong.Nhan(a.HanhDong)</span>
+                    @if (doiTuong is not null)
+                    {
+                        <span class="hq-log-obj">@doiTuong</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(a.ChiTiet))
+                    {
+                        <span class="hq-log-detail">@a.ChiTiet</span>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    const fmt = new Intl.NumberFormat('vi-VN');
+    const MAU = ['#0ea5e9', '#f2600c', '#10b981', '#8b5cf6', '#ef4444', '#14b8a6'];
+    let c1 = null, c2 = null, c3 = null;
+
+    /* Nhãn % cạnh thanh ngang */
+    const nhanPhanTram = {
+        id: 'nhanPhanTram',
+        afterDatasetsDraw(chart) {
+            const ctx = chart.ctx;
+            const meta = chart.getDatasetMeta(0);
+
+            ctx.save();
+            ctx.font = '600 11px "Inter", "Segoe UI", Roboto, Arial, sans-serif';
+            ctx.fillStyle = '#475569';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            /* Viền trắng mảnh: khi nhiều tuyến có tỷ lệ thấp, nhãn nằm sát nhau
+               vẫn đọc được thay vì chồng chữ lên nhau. */
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255, 255, 255, .95)';
+            ctx.lineJoin = 'round';
+
+            meta.data.forEach(function (bar, i) {
+                const v = chart.data.datasets[0].data[i];
+                if (v === null || v === undefined) return;
+                ctx.strokeText(v + '%', bar.x + 6, bar.y);
+                ctx.fillText(v + '%', bar.x + 6, bar.y);
+            });
+
+            ctx.restore();
+        }
+    };
+
+    /* Tải JSON có xử lý lỗi. Trước đây hai biểu đồ gọi fetch trần: mạng đứt,
+       server 500, hay server trả trang HTML thay vì JSON đều làm res.json()
+       ném lỗi không ai bắt -> biểu đồ treo trắng, không thông báo gì. */
+    async function taiJson(url, canvasId) {
+        try {
+            const res = await fetch(url, { headers: { 'X-Requested-With': 'fetch' } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return await res.json();
+        } catch (e) {
+            baoLoiBieuDo(canvasId);
+            return null;
+        }
+    }
+
+    function baoLoiBieuDo(canvasId) {
+        const canvas = document.getElementById(canvasId);
+        const box = canvas && canvas.closest('.chart-box');
+        if (!box || box.querySelector('.chart-loi')) return;
+        const p = document.createElement('p');
+        p.className = 'chart-loi';
+        p.setAttribute('role', 'alert');
+        p.textContent = 'Không tải được dữ liệu biểu đồ. Kiểm tra kết nối rồi tải lại trang.';
+        box.appendChild(p);
+    }
+
+    /* Trạng thái rỗng: khoảng ngày chọn ra không có ghế nào, hoặc cả năm không có
+       giao dịch. Không có nhánh này thì biểu đồ vẽ một đường phẳng ở 0% và người
+       xem tưởng hệ thống hỏng, trong khi thật ra là chưa có dữ liệu. */
+    function hienRong(canvasId, hien, thongDiep) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const box = canvas.closest('.chart-box');
+        if (!box) return;
+
+        let el = box.querySelector('.chart-rong');
+        if (hien) {
+            canvas.style.display = 'none';
+            if (!el) {
+                el = document.createElement('p');
+                el.className = 'chart-rong';
+                el.setAttribute('role', 'status');
+                box.appendChild(el);
+            }
+            el.textContent = thongDiep;
+        } else {
+            canvas.style.display = '';
+            if (el) el.remove();
+        }
+    }
+
+    async function taiDoanhThu() {
+        const nam = document.getElementById('sel-nam').value;
+        const d = await taiJson('/admin/doanh-thu-thang?nam=' + encodeURIComponent(nam),
+                                'chart-doanh-thu');
+        if (!d) return;
+
+        const khongCoThang = !d.coGiaoDich || !d.coGiaoDich.some(Boolean);
+        if (khongCoThang) {
+            if (c1) { c1.destroy(); c1 = null; }
+            hienRong('chart-doanh-thu', true,
+                     'Chưa có dữ liệu thống kê: năm ' + d.nam + ' không có giao dịch nào.');
+            return;
+        }
+        hienRong('chart-doanh-thu', false);
+
+        const thangHienTai = d.thangHienTai;
+        const mauCot = d.labels.map(function (_, i) {
+            return i + 1 <= thangHienTai
+                ? 'rgba(242,96,12,.80)'
+                : 'rgba(242,96,12,.20)';
+        });
+        /* Cùng logic với cột: tháng không có giao dịch thì KHÔNG nối đường về 0,
+           nếu không đường số đơn lại kéo xuống 0 và người xem lại hiểu sai y như
+           với cột. Tháng tương lai cũng bỏ. */
+        const soDon = d.soDon.map(function (v, i) {
+            return (i + 1 <= thangHienTai && d.coGiaoDich[i]) ? v : null;
+        });
+        const coAm = d.doanhThu.some(function (x) { return x < 0; });
+
+        if (c1) c1.destroy();
+
+        c1 = new Chart(document.getElementById('chart-doanh-thu'), {
+            data: {
+                labels: d.labels,
+                datasets: [
+                    {
+                        type: 'bar',
+                        label: 'Doanh thu thuần (triệu đ)',
+                        /* Tháng KHÔNG có giao dịch -> null (không vẽ cột). Phân biệt
+                           với "có giao dịch nhưng thu ròng = 0" (thu rồi hoàn đủ):
+                           trường hợp đó vẫn có cột, chỉ là cao 0. */
+                        data: d.doanhThu.map(function (x, i) {
+                            return d.coGiaoDich[i] ? x / 1000000 : null;
+                        }),
+                        backgroundColor: mauCot,
+                        borderRadius: 6,
+                        yAxisID: 'y'
+                    },
+                    {
+                        type: 'line',
+                        label: 'Số đơn',
+                        data: soDon,
+                        borderColor: '#0ea5e9',
+                        backgroundColor: '#0ea5e9',
+                        tension: 0,
+                        spanGaps: false,
+                        pointRadius: 4,
+                        yAxisID: 'y1'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                    tooltip: {
+                        callbacks: {
+                            label: function (c) {
+                                if (c.dataset.type === 'bar') {
+                                    if (!d.coGiaoDich[c.dataIndex]) return 'Không có giao dịch';
+                                    return [
+                                        'Doanh thu thuần: ' + fmt.format(c.raw * 1000000) + ' đ',
+                                        'Đã hoàn: ' + fmt.format(d.daHoan[c.dataIndex] || 0) + ' đ'
+                                    ];
+                                }
+                                return 'Số đơn: ' + fmt.format(c.raw);
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: !coAm,
+                        title: { display: true, text: 'Triệu đồng' },
+                        grid: { color: '#f1f5f9' }
+                    },
+                    y1: {
+                        beginAtZero: true,
+                        position: 'right',
+                        title: { display: true, text: 'Số đơn' },
+                        grid: { display: false }
+                    },
+                    x: {
+                        grid: { display: false },
+                        /* Nhãn tháng không có giao dịch chuyển xám: người xem thấy
+                           ngay đó là "chưa có dữ liệu", không phải "doanh thu 0". */
+                        ticks: {
+                            color: function (ctx) {
+                                return d.coGiaoDich[ctx.index] ? '#334155' : '#94a3b8';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    async function taiLapDay() {
+        const tu = document.getElementById('tu-ngay').value;
+        const den = document.getElementById('den-ngay').value;
+        const maTuyen = document.getElementById('sel-tuyen').value;
+
+        let url = '/admin/ti-le-lap-day?tuNgay=' + encodeURIComponent(tu) +
+                  '&denNgay=' + encodeURIComponent(den);
+
+        if (maTuyen) url += '&maTuyen=' + encodeURIComponent(maTuyen);
+
+        const d = await taiJson(url, 'chart-lap-day');
+        if (!d) return;
+
+        const khongCoGhe = !d.tongGheNgay || !d.tongGheNgay.some(function (v) { return v > 0; });
+        if (khongCoGhe) {
+            if (c2) { c2.destroy(); c2 = null; }
+            hienRong('chart-lap-day', true,
+                     'Chưa có dữ liệu thống kê trong khoảng ngày này. Chọn khoảng khác hoặc chọn "Tất cả tuyến".');
+            return;
+        }
+        hienRong('chart-lap-day', false);
+
+        /* Có ghế nhưng chưa bán được chiếc nào -> đường phẳng 0%. Nói thẳng lý do
+           ngay trên biểu đồ, thay vì để người xem tự đoán là hệ thống hỏng. */
+        const tongBan = d.daBanNgay.reduce(function (a, b) { return a + b; }, 0);
+        const tongGhe = d.tongGheNgay.reduce(function (a, b) { return a + b; }, 0);
+        const ghiChu = document.getElementById('ghi-chu-lap-day');
+        if (ghiChu) {
+            if (tongBan === 0 && tongGhe > 0) {
+                ghiChu.hidden = false;
+                ghiChu.textContent = 'Chưa có đơn nào trên ' + tongGhe.toLocaleString('vi-VN')
+                    + ' ghế của các chuyến trong khoảng này — vì vậy tỷ lệ lấp đầy bằng 0%.';
+            } else {
+                ghiChu.hidden = true;
+            }
+        }
+
+        const daChay = d.tiLeNgay.map(function (v, i) { return d.daChay[i] ? v : null; });
+        const sapToi = d.tiLeNgay.map(function (v, i) { return d.daChay[i] ? null : v; });
+
+        // Nối điểm cuối của quá khứ với điểm đầu của tương lai
+        const cuoiQuaKhu = d.daChay.lastIndexOf(true);
+        if (cuoiQuaKhu >= 0 && cuoiQuaKhu + 1 < d.tiLeNgay.length) {
+            sapToi[cuoiQuaKhu] = d.tiLeNgay[cuoiQuaKhu];
+        }
+
+        if (c2) c2.destroy();
+
+        c2 = new Chart(document.getElementById('chart-lap-day'), {
+            type: 'line',
+            data: {
+                labels: d.ngay,
+                datasets: [
+                    {
+                        label: 'Đã chạy',
+                        data: daChay,
+                        borderColor: '#0ea5e9',
+                        backgroundColor: '#0ea5e9',
+                        tension: 0,
+                        spanGaps: false,
+                        pointRadius: 2
+                    },
+                    {
+                        label: 'Sắp tới',
+                        data: sapToi,
+                        borderColor: '#f59e0b',
+                        backgroundColor: '#f59e0b',
+                        borderDash: [6, 4],
+                        tension: 0,
+                        spanGaps: false,
+                        pointRadius: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                    tooltip: {
+                        callbacks: {
+                            /* Một dòng cho tỉ lệ, thêm hai dòng tách ghế để trả lời
+                               "đã đặt bao nhiêu, còn trống bao nhiêu, trong đó đã
+                               thanh toán bao nhiêu". */
+                            label: function (c) {
+                                if (c.raw === null || c.raw === undefined) return null;
+                                return c.dataset.label + ': ' + c.raw + '%';
+                            },
+                            afterLabel: function (c) {
+                                const i = c.dataIndex;
+                                const tong = d.tongGheNgay[i];
+                                if (!tong) return null;
+                                return [
+                                    'Đã bán ' + d.daBanNgay[i] + '/' + tong + ' ghế',
+                                    '· đã thanh toán: ' + d.daThanhToanNgay[i],
+                                    '· chưa thanh toán: ' + (d.daBanNgay[i] - d.daThanhToanNgay[i]),
+                                    '· còn trống: ' + d.conTrongNgay[i]
+                                ];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        title: { display: true, text: 'Tỷ lệ lấp đầy (%)' },
+                        ticks: { callback: function (v) { return v + '%'; } },
+                        grid: { color: '#f1f5f9' }
+                    },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+
+        if (c3) c3.destroy();
+
+        c3 = new Chart(document.getElementById('chart-tuyen'), {
+            type: 'bar',
+            data: {
+                labels: d.theoTuyen.map(function (x) { return x.tenTuyen; }),
+                datasets: [{
+                    label: 'Tỷ lệ lấp đầy',
+                    data: d.theoTuyen.map(function (x) { return x.tiLe; }),
+                    backgroundColor: d.theoTuyen.map(function (_, i) { return MAU[i % MAU.length]; }),
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: { right: 42 } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (c) {
+                                const r = d.theoTuyen[c.dataIndex];
+                                return r.tiLe + '% (' + fmt.format(r.gheDaBan) + '/' +
+                                       fmt.format(r.tongGhe) + ' ghế)';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: { callback: function (v) { return v + '%'; } },
+                        grid: { color: '#f1f5f9' }
+                    },
+                    y: { grid: { display: false } }
+                }
+            },
+            plugins: [nhanPhanTram]
+        });
+    }
+
+    document.getElementById('sel-nam').addEventListener('change', taiDoanhThu);
+    document.getElementById('btn-lap-day').addEventListener('click', taiLapDay);
+    document.getElementById('sel-tuyen').addEventListener('change', taiLapDay);
+
+    taiDoanhThu();
+    taiLapDay();
+})();
+</script>
+}

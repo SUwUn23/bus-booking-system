@@ -1,0 +1,524 @@
+@model TimKiemVm
+@{
+    ViewData["Title"] = "Tìm chuyến xe";
+    var kq = Model.KetQua;
+
+    Func<ChuyenXeDto, string> gioDi = c => c.GioKhoiHanh.ToString("HH:mm");
+    Func<ChuyenXeDto, string> gioDen = c =>
+        (c.GioDen ?? c.GioKhoiHanh.AddMinutes(c.ThoiGianPhut)).ToString("HH:mm");
+    Func<int, string> thoiLuong = p =>
+        p <= 0 ? "—" : $"{p / 60}h{(p % 60 > 0 ? (p % 60) + "m" : "")}";
+
+    // Chỉ đúng MỘT chuyến rẻ nhất được gắn nhãn "Giá tốt nhất" (nếu so sánh theo
+    // giá thì nhiều chuyến cùng giá sẽ cùng được gắn -> nhìn như quảng cáo sai).
+    var maChuyenGiaTot = kq is { KetQua.Count: > 0 }
+        ? kq.KetQua.OrderBy(x => x.GiaVeThapNhat).First().MaChuyen
+        : 0;
+}
+
+<div class="search-page">
+    <div class="container">
+
+        <form method="get" asp-controller="ChuyenXe" asp-action="TimKiem" class="search-shell">
+
+            <!-- ================= THANH TÌM KIẾM ================= -->
+            <div class="search-bar sf-row">
+                <div class="loc-picker" id="locPicker">
+                    <div class="loc-box" data-side="di" tabindex="0" role="button"
+                         aria-haspopup="listbox" aria-expanded="false" aria-controls="locPop">
+                        <span class="loc-ico loc-ico--from" aria-hidden="true"></span>
+                        <div class="loc-txt">
+                            <span class="loc-label">Nơi xuất phát</span>
+                            <span class="loc-value" id="locDiText">Chọn điểm đi</span>
+                        </div>
+                    </div>
+
+                    <button type="button" class="loc-swap" id="locSwap"
+                            aria-label="Đổi điểm đi và điểm đến" title="Đổi chiều">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 4 3 8l4 4"/><path d="M3 8h13a4 4 0 0 1 0 8h-1"/>
+                            <path d="M17 20l4-4-4-4"/><path d="M21 16H8a4 4 0 0 1 0-8h1"/>
+                        </svg>
+                    </button>
+
+                    <div class="loc-box" data-side="den" tabindex="0" role="button"
+                         aria-haspopup="listbox" aria-expanded="false" aria-controls="locPop">
+                        <span class="loc-ico loc-ico--to" aria-hidden="true"></span>
+                        <div class="loc-txt">
+                            <span class="loc-label">Nơi đến</span>
+                            <span class="loc-value" id="locDenText">Chọn điểm đến</span>
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="maBenDi" id="maBenDi"
+                           value="@(Model.MaBenDi?.ToString() ?? "")" />
+                    <input type="hidden" name="maBenDen" id="maBenDen"
+                           value="@(Model.MaBenDen?.ToString() ?? "")" />
+
+                    <div class="loc-pop" id="locPop" role="listbox" hidden></div>
+
+                    <div id="locData" hidden>
+                        @foreach (var b in Model.DanhSachBen)
+                        {
+                            <span data-ma="@b.MaBen" data-ten="@b.TenBen"
+                                  data-tinh="@b.TinhThanh"></span>
+                        }
+                    </div>
+                </div>
+
+                <div class="sf-sep" aria-hidden="true"></div>
+
+                <div class="sf-date-flat">
+                    @await Html.PartialAsync("_DatePicker",
+                        new DatePickerVm("ngayDi", "ngayDi", Model.NgayDi, "Ngày đi", true))
+                </div>
+
+                <button type="submit" class="btn btn-dark btn-search">
+                    Tìm kiếm
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-error" role="alert">
+                    @foreach (var loi in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                    {
+                        <div>@loi.ErrorMessage</div>
+                    }
+                </div>
+            }
+
+            @if (Model.DaTimKiem && kq is not null)
+            {
+                <div class="search-layout">
+
+                    <!-- ================= SIDEBAR ================= -->
+                    <aside class="filters">
+                      @* Mở sẵn khi đang lọc; màn hẹp thì mặc định thu gọn để kết quả
+                         không bị đẩy xuống dưới 6 lựa chọn sắp xếp + 4 nhóm lọc *@
+                      <details class="f-panel" id="fPanel" open="@Model.CoLoc"
+                               data-coloc="@Model.CoLoc.ToString().ToLowerInvariant()">
+                        <summary class="f-panel-sum">
+                            <span>Bộ lọc &amp; sắp xếp</span>
+                            @if (Model.CoLoc)
+                            {
+                                <span class="f-panel-dot">Đang lọc</span>
+                            }
+                        </summary>
+
+                        <section class="f-box">
+                            <h3 class="f-title">Sắp xếp</h3>
+                            <div class="f-sort">
+                                @{
+                                    var dsSapXep = new (string Value, string Nhan)[]
+                                    {
+                                        ("mac-dinh", "Mặc định"),
+                                        ("som-nhat", "Giờ đi sớm nhất"),
+                                        ("muon-nhat", "Giờ đi muộn nhất"),
+                                        ("danh-gia", "Đánh giá cao nhất"),
+                                        ("gia-tang", "Giá thấp dần"),
+                                        ("gia-giam", "Giá giảm dần")
+                                    };
+                                }
+                                @foreach (var sx in dsSapXep)
+                                {
+                                    <label class="f-radio">
+                                        <input type="radio" name="sapXep" value="@sx.Value"
+                                               checked="@(Model.SapXep == sx.Value)"
+                                               onchange="this.form.submit()" />
+                                        <span>@sx.Nhan</span>
+                                    </label>
+                                }
+                            </div>
+                        </section>
+
+                        <section class="f-box">
+                            <div class="f-head">
+                                <h3 class="f-title">Lọc</h3>
+                                @if (Model.CoLoc)
+                                {
+                                    <a class="f-clear"
+                                       asp-controller="ChuyenXe" asp-action="TimKiem"
+                                       asp-route-maBenDi="@Model.MaBenDi"
+                                       asp-route-maBenDen="@Model.MaBenDen"
+                                       asp-route-ngayDi="@Model.NgayDi.ToString("yyyy-MM-dd")">Xóa lọc</a>
+                                }
+                            </div>
+
+                            <details class="f-group" open>
+                                <summary>Giờ đi</summary>
+                                <div class="f-body">
+                                    <label class="f-radio">
+                                        <input type="radio" name="gioDi" value=""
+                                               checked="@(string.IsNullOrEmpty(Model.GioDi))"
+                                               onchange="this.form.submit()" />
+                                        <span>Tất cả</span><em>@kq.TongTruocLoc</em>
+                                    </label>
+                                    <label class="f-radio">
+                                        <input type="radio" name="gioDi" value="sang"
+                                               checked="@(Model.GioDi == "sang")"
+                                               onchange="this.form.submit()" />
+                                        <span>Sáng (00:00 - 11:59)</span><em>@kq.SoSang</em>
+                                    </label>
+                                    <label class="f-radio">
+                                        <input type="radio" name="gioDi" value="chieu"
+                                               checked="@(Model.GioDi == "chieu")"
+                                               onchange="this.form.submit()" />
+                                        <span>Chiều (12:00 - 17:59)</span><em>@kq.SoChieu</em>
+                                    </label>
+                                    <label class="f-radio">
+                                        <input type="radio" name="gioDi" value="toi"
+                                               checked="@(Model.GioDi == "toi")"
+                                               onchange="this.form.submit()" />
+                                        <span>Tối (18:00 - 23:59)</span><em>@kq.SoToi</em>
+                                    </label>
+                                </div>
+                            </details>
+
+                            <details class="f-group" open>
+                                <summary>Nhà xe</summary>
+                                <div class="f-body">
+                                    @foreach (var n in kq.DanhSachNhaXe)
+                                    {
+                                        <label class="f-check">
+                                            <input type="checkbox" name="nhaXe" value="@n.MaNhaXe"
+                                                   checked="@Model.NhaXe.Contains(n.MaNhaXe)"
+                                                   onchange="this.form.submit()" />
+                                            <span>@n.TenNhaXe</span>
+                                            <em>@n.DiemDanhGia.ToString("0.0")★</em>
+                                        </label>
+                                    }
+                                    @if (kq.DanhSachNhaXe.Count == 0)
+                                    {
+                                        <div class="f-empty">Không có nhà xe nào</div>
+                                    }
+                                </div>
+                            </details>
+
+                            <details class="f-group" open>
+                                <summary>Giá vé (đồng)</summary>
+                                <div class="f-body">
+                                    <div class="f-price">
+                                        <input type="number" name="giaMin" aria-label="Giá vé tối thiểu" value="@Model.GiaMin"
+                                               placeholder="Từ" min="0" step="50000"
+                                               onchange="this.form.submit()" />
+                                        <span>–</span>
+                                        <input type="number" name="giaMax" aria-label="Giá vé tối đa" value="@Model.GiaMax"
+                                               placeholder="Đến" min="0" step="50000"
+                                               onchange="this.form.submit()" />
+                                    </div>
+                                    <div class="f-hint">
+                                        Khoảng giá hiện có:
+                                        @kq.GiaThapNhat.ToString("N0")đ – @kq.GiaCaoNhat.ToString("N0")đ
+                                    </div>
+                                </div>
+                            </details>
+
+                            <details class="f-group" open>
+                                <summary>Đánh giá</summary>
+                                <div class="f-body">
+                                    <label class="f-radio">
+                                        <input type="radio" name="danhGia" value=""
+                                               checked="@(Model.DanhGiaMin is null)"
+                                               onchange="this.form.submit()" />
+                                        <span>Tất cả</span>
+                                    </label>
+                                    <label class="f-radio">
+                                        <input type="radio" name="danhGia" value="4.5"
+                                               checked="@(Model.DanhGiaMin == 4.5m)"
+                                               onchange="this.form.submit()" />
+                                        <span>Từ 4.5★</span>
+                                    </label>
+                                    <label class="f-radio">
+                                        <input type="radio" name="danhGia" value="4"
+                                               checked="@(Model.DanhGiaMin == 4m)"
+                                               onchange="this.form.submit()" />
+                                        <span>Từ 4.0★</span>
+                                    </label>
+                                </div>
+                            </details>
+                        </section>
+                      </details>
+                    </aside>
+
+                    <!-- ================= KẾT QUẢ ================= -->
+                    <div class="results">
+
+                        <div class="results-head">
+                            <h1>Kết quả: <b>@kq.KetQua.Count</b> chuyến</h1>
+                            <div class="results-sub">
+                                @Model.TenDiemDi → @Model.TenDiemDen ·
+                                @Model.NgayDi.ToString("dddd, dd/MM/yyyy")
+                                @if (Model.CoLoc && kq.TongTruocLoc != kq.KetQua.Count)
+                                {
+                                    <span class="results-filtered">
+                                        (đã lọc từ @kq.TongTruocLoc chuyến)
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="promo-strip">
+                            <div class="promo promo-1">
+                                <b>Giữ chỗ 10 phút</b>
+                                <span>Không lo mất ghế khi đang thanh toán</span>
+                            </div>
+                            <div class="promo promo-2">
+                                <b>Vé điện tử QR</b>
+                                <span>Nhận ngay qua email sau khi trả tiền</span>
+                            </div>
+                            <div class="promo promo-3">
+                                <b>Không phí ẩn</b>
+                                <span>Giá hiển thị là giá cuối cùng</span>
+                            </div>
+                        </div>
+
+                        @if (kq.KetQua.Count == 0)
+                        {
+                            <div class="card">
+                                <div class="empty">
+                                    <div class="icon icon--img">
+                                        <img src="~/images/ui/icon-search.svg" alt="" />
+                                    </div>
+                                    <h3 style="font-size:17px; color:var(--ink);">Không có chuyến phù hợp</h3>
+
+                                    @if (Model.CoLoc)
+                                    {
+                                        <p style="margin:0 0 16px;">
+                                            Không chuyến nào khớp bộ lọc đang bật. Bỏ bớt lọc để xem
+                                            toàn bộ @kq.TongTruocLoc chuyến của ngày này.
+                                        </p>
+                                        <a class="btn btn-outline"
+                                           asp-controller="ChuyenXe" asp-action="TimKiem"
+                                           asp-route-maBenDi="@Model.MaBenDi"
+                                           asp-route-maBenDen="@Model.MaBenDen"
+                                           asp-route-ngayDi="@Model.NgayDi.ToString("yyyy-MM-dd")">
+                                            Xóa bộ lọc
+                                        </a>
+                                    }
+                                    else if (Model.NgayGoiY.Count > 0)
+                                    {
+                                        <p style="margin:0 0 14px;">
+                                            Tuyến này không chạy ngày
+                                            @Model.NgayDi.ToString("dd/MM"). Nhưng có chuyến vào:
+                                        </p>
+                                        <div class="ngay-goi-y">
+                                            @foreach (var g in Model.NgayGoiY)
+                                            {
+                                                <a class="ngay-goi-y-item"
+                                                   asp-controller="ChuyenXe" asp-action="TimKiem"
+                                                   asp-route-maBenDi="@Model.MaBenDi"
+                                                   asp-route-maBenDen="@Model.MaBenDen"
+                                                   asp-route-ngayDi="@g.Ngay.ToString("yyyy-MM-dd")">
+                                                    <b>@g.Ngay.ToString("dd/MM")</b>
+                                                    <span>@g.SoChuyen chuyến · @g.SoGheTrong chỗ</span>
+                                                </a>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <p style="margin:0 0 16px;">
+                                            Tuyến này chưa có chuyến trong 3 ngày tới.
+                                            Thử chiều ngược lại hoặc chọn tuyến khác.
+                                        </p>
+                                    }
+
+                                    @if (Model.MaBenDi is > 0 && Model.MaBenDen is > 0)
+                                    {
+                                        <a class="empty-reverse"
+                                           asp-controller="ChuyenXe" asp-action="TimKiem"
+                                           asp-route-maBenDi="@Model.MaBenDen"
+                                           asp-route-maBenDen="@Model.MaBenDi"
+                                           asp-route-ngayDi="@Model.NgayDi.ToString("yyyy-MM-dd")">
+                                            Xem chiều @Model.TenDiemDen → @Model.TenDiemDi
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            foreach (var c in kq.KetQua)
+                            {
+                                var laGiaTot = c.MaChuyen == maChuyenGiaTot;
+                                var sapHet = c.GheTrong > 0 && c.GheTrong <= 5;
+                                var conBaoNhieuNgay = (Model.NgayDi.Date - MuiGio.Today).Days;
+                                var nhanThoiGian = conBaoNhieuNgay <= 0
+                                    ? "Hôm nay"
+                                    : $"Còn {conBaoNhieuNgay} ngày";
+
+                                <article class="trip-row">
+                                    @if (sapHet)
+                                    {
+                                        <div class="trip-ribbon sap-het">
+                                            <span>Sắp hết chỗ</span><span>@nhanThoiGian</span>
+                                        </div>
+                                    }
+                                    else if (laGiaTot)
+                                    {
+                                        <div class="trip-ribbon gia-tot">
+                                            <span>Giá tốt nhất tuyến này</span><span>@nhanThoiGian</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="trip-ribbon thuong">
+                                            <span>@c.LoaiXe</span><span>@nhanThoiGian</span>
+                                        </div>
+                                    }
+
+                                    <div class="trip-main">
+                                        <div class="trip-photo">
+                                            @if (!string.IsNullOrEmpty(c.NhaXe?.AnhUrl))
+                                            {
+                                                <img src="@c.NhaXe.AnhUrl" alt="@c.NhaXe.TenNhaXe"
+                                                     loading="lazy" />
+                                            }
+                                            else
+                                            {
+                                                <div class="trip-photo-empty">@c.BienSo</div>
+                                            }
+                                        </div>
+
+                                        <div class="trip-info">
+                                            <div class="trip-op">
+                                                @if (c.NhaXe is not null)
+                                                {
+                                                    <span class="op-logo"
+                                                          style="background:@c.NhaXe.MauLogo">
+                                                        @c.NhaXe.ChuVietTat
+                                                    </span>
+                                                    <span class="op-name">@c.NhaXe.TenNhaXe</span>
+                                                    <span class="op-rating">
+                                                        ★ @c.NhaXe.DiemDanhGia.ToString("0.0")
+                                                        <small>(@c.NhaXe.SoDanhGia.ToString("N0"))</small>
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="op-name">@c.BienSo</span>
+                                                }
+                                            </div>
+
+                                            <div class="trip-type">@c.LoaiXe · @c.TenTuyen</div>
+
+                                            <div class="trip-times">
+                                                <div class="tl">
+                                                    <span class="tl-dot"></span>
+                                                    <span class="tl-line"></span>
+                                                    <span class="tl-dot tl-dot-end"></span>
+                                                </div>
+                                                <div class="tl-body">
+                                                    <div class="tl-row">
+                                                        <b>@gioDi(c)</b>
+                                                        <span class="tl-station">@c.DiemDi</span>
+                                                    </div>
+                                                    <div class="tl-dur">@thoiLuong(c.ThoiGianPhut)</div>
+                                                    <div class="tl-row">
+                                                        <b>@gioDen(c)</b>
+                                                        <span class="tl-station">@c.DiemDen</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="trip-tags">
+                                                <span>Xác nhận tức thì</span>
+                                                <span>Vé điện tử QR</span>
+                                                <span>Giữ chỗ 10 phút</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="trip-buy">
+                                            <div class="buy-price-block">
+                                                <div class="buy-label">Từ</div>
+                                                <div class="buy-price">@c.GiaVeThapNhat.ToString("N0")đ</div>
+                                                @if (c.GheTrong > 0)
+                                                {
+                                                    <div class="buy-seats con-cho">Còn @c.GheTrong chỗ</div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="buy-seats het-cho">Đã hết chỗ</div>
+                                                }
+                                            </div>
+                                            @if (c.GheTrong > 0)
+                                            {
+                                                <a class="btn btn-primary btn-block"
+                                                   asp-controller="ChuyenXe" asp-action="SoDoGhe"
+                                                   asp-route-maChuyen="@c.MaChuyen">Chọn chỗ</a>
+                                            }
+                                            else
+                                            {
+                                                <button class="btn btn-outline btn-block" disabled>Hết chỗ</button>
+                                            }
+                                        </div>
+                                    </div>
+                                </article>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+            else if (!Model.DaTimKiem && Model.BenDiemDen.Count > 0)
+            {
+                <div class="card">
+                    <div class="ben-goi">
+                        <h2 class="ben-goi-title">Tuyến khởi hành từ @Model.TenDiemDi</h2>
+                        <p class="ben-goi-sub">Chọn bến xe đến để xem chuyến</p>
+
+                        <div class="ben-goi-grid">
+                            @foreach (var bd in Model.BenDiemDen)
+                            {
+                                <a class="ben-goi-item"
+                                   asp-controller="ChuyenXe" asp-action="TimKiem"
+                                   asp-route-maBenDi="@Model.MaBenDi"
+                                   asp-route-maBenDen="@bd.MaBen"
+                                   asp-route-ngayDi="@Model.NgayDi.ToString("yyyy-MM-dd")">
+                                    <span class="ben-goi-name">@bd.TenBen</span>
+                                    <span class="ben-goi-meta">@bd.TinhThanh · @bd.SoChuyen.ToString("N0") chuyến sắp chạy</span>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            else if (!Model.DaTimKiem)
+            {
+                <div class="card">
+                    <div class="empty">
+                        <div class="icon icon--img">
+                            <img src="~/images/ui/bus-illustration.svg" alt="" style="width:78px" />
+                        </div>
+                        <h3 style="font-size:17px; color:var(--ink);">Chọn điểm đi và điểm đến để bắt đầu</h3>
+                        <p style="margin:0;">Hệ thống đang mở bán vé cho 7 ngày tới.</p>
+                    </div>
+                </div>
+            }
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    // Trên mobile thu gọn panel lọc cho gọn; nếu đang có bộ lọc áp dụng thì giữ mở
+    // để người dùng thấy ngay mình đang lọc gì.
+    var panel = document.getElementById('fPanel');
+    if (!panel) return;
+
+    var dangLoc = panel.dataset.coloc === 'true';
+    var mq = window.matchMedia('(max-width: 860px)');
+
+    function sync() {
+        if (mq.matches && !dangLoc) panel.removeAttribute('open');
+        else panel.setAttribute('open', '');
+    }
+
+    sync();
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+})();
+</script>
+}

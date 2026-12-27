@@ -1,0 +1,181 @@
+@model XeFormVm
+@{
+    Layout = "_AdminLayout";
+    var laSua = Model.MaXe is not null;
+    var khoaSoDo = laSua && Model.CoChuyen;
+    ViewData["Title"] = laSua ? "Sửa xe" : "Thêm xe";
+    var theoTang = Model.DanhSachGhe.GroupBy(g => g.Tang).OrderBy(g => g.Key).ToList();
+}
+
+<div class="admin-top">
+    <h1>@(laSua ? $"Sửa xe {Model.BienSo}" : "Thêm xe")</h1>
+    <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="Xe">← Danh sách</a>
+</div>
+
+<div style="max-width:760px;">
+    <div class="card">
+        <form method="post"
+              asp-controller="Admin"
+              asp-action="@(laSua ? "SuaXe" : "TaoXe")"
+              asp-route-id="@Model.MaXe">
+
+            @Html.AntiForgeryToken()
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-error" role="alert">
+                    @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                    {
+                        <div>@e.ErrorMessage</div>
+                    }
+                </div>
+            }
+
+            @if (khoaSoDo)
+            {
+                <div class="alert alert-warn" style="margin-bottom:16px;" role="status">
+                    Xe đã được xếp chuyến. Số ghế/số tầng/số ghế VIP bị khóa để sơ đồ ghế
+                    không lệch với vé đã bán. Chỉ sửa được biển số, loại xe, nhà xe, trạng thái.
+                </div>
+
+                <input type="hidden" name="SoTang" value="@Model.SoTang" />
+                <input type="hidden" name="SoGhe" value="@Model.SoGhe" />
+                <input type="hidden" name="VipMoiTang" value="@Model.VipMoiTang" />
+            }
+
+            <div class="form-stack">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="BienSo">Biển số</label>
+                        <input id="BienSo" name="BienSo" value="@Model.BienSo"
+                               required maxlength="15" placeholder="VD: 51B-123.45" />
+                    </div>
+                    <div class="field">
+                        <label for="TrangThai">Trạng thái</label>
+                        <select id="TrangThai" name="TrangThai">
+                            <option value="1" selected="@(Model.TrangThai == 1)">Đang dùng</option>
+                            <option value="0" selected="@(Model.TrangThai == 0)">Ẩn</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="LoaiXe">Loại xe</label>
+                        <input id="LoaiXe" name="LoaiXe" value="@Model.LoaiXe"
+                               required maxlength="50" placeholder="VD: Giường nằm 40 chỗ" />
+                    </div>
+                    <div class="field">
+                        <label for="MaNhaXe">Nhà xe</label>
+                        <select id="MaNhaXe" name="MaNhaXe">
+                            <option value="">— Chưa gán —</option>
+                            @foreach (var n in Model.DanhSachNhaXe)
+                            {
+                                <option value="@n.MaNhaXe" selected="@(Model.MaNhaXe == n.MaNhaXe)">
+                                    @n.TenNhaXe (@(n.TinhThanh ?? "—"))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="SoTang">Số tầng</label>
+                        <select id="SoTang" name="SoTang" disabled="@khoaSoDo">
+                            <option value="1" selected="@(Model.SoTang == 1)">1 tầng</option>
+                            <option value="2" selected="@(Model.SoTang == 2)">2 tầng</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="SoGhe">Tổng số ghế</label>
+                        <input type="number" id="SoGhe" name="SoGhe" value="@Model.SoGhe"
+                               min="4" max="80" required disabled="@khoaSoDo" />
+                    </div>
+                    <div class="field">
+                        <label for="VipMoiTang">Ghế VIP mỗi tầng</label>
+                        <input type="number" id="VipMoiTang" name="VipMoiTang"
+                               value="@Model.VipMoiTang" min="0" max="80"
+                               disabled="@khoaSoDo" />
+                    </div>
+                </div>
+
+                <div class="hint" id="hint-ghe" style="margin-top:-4px;"></div>
+
+                @if (Model.DanhSachGhe.Count > 0)
+                {
+                    <div class="field" style="margin-top:8px;">
+                        <label>Sơ đồ ghế hiện tại</label>
+
+                        @foreach (var tang in theoTang)
+                        {
+                            <div style="margin-bottom:12px;">
+                                <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">
+                                    Tầng @tang.Key
+                                </div>
+                                <div style="display:flex; flex-wrap:wrap; gap:6px; max-width:360px;">
+                                    @foreach (var g in tang.OrderBy(x => x.ViTri))
+                                    {
+                                        var vip = g.LoaiGhe == 2;
+                                        <span style="width:36px; height:30px; border-radius:7px;
+                                                     display:grid; place-items:center; font-size:11px;
+                                                     font-weight:600;
+                                                     background:@(vip ? "#fff7ed" : "#f1f5f9");
+                                                     color:@(vip ? "#c2410c" : "#475569");
+                                                     border:1px solid @(vip ? "#fed7aa" : "#e2e8f0");">
+                                            @g.SoGhe
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div style="display:flex; gap:14px; font-size:12px; color:var(--muted);">
+                            <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;
+                                               background:var(--surface-2);border:1px solid var(--line-3);"></span> Thường</span>
+                            <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;
+                                               background:var(--warn-tint);border:1px solid var(--warn-line-2);"></span> VIP</span>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:22px;">
+                <button type="submit" class="btn btn-primary">
+                    @(laSua ? "Lưu thay đổi" : "Tạo xe & sinh ghế")
+                </button>
+                <a class="btn btn-outline" asp-controller="Admin" asp-action="Xe">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const soGhe = document.getElementById('SoGhe');
+    const soTang = document.getElementById('SoTang');
+    const vip = document.getElementById('VipMoiTang');
+    const hint = document.getElementById('hint-ghe');
+
+    if (!soGhe || !soTang || !vip || !hint) return;
+
+    function capNhat() {
+        const tong = Number(soGhe.value) || 0;
+        const tang = Number(soTang.value) || 1;
+        const moiTang = Math.ceil(tong / tang);
+        const vipToiDa = Math.floor(tong / tang);
+
+        vip.max = Math.max(0, vipToiDa);
+        if (Number(vip.value) > vipToiDa) vip.value = vipToiDa;
+
+        hint.textContent = `Mỗi tầng khoảng ${moiTang} ghế · tối đa ${vipToiDa} ghế VIP/tầng.`;
+    }
+
+    soGhe.addEventListener('input', capNhat);
+    soTang.addEventListener('change', capNhat);
+    vip.addEventListener('input', capNhat);
+    capNhat();
+})();
+</script>
+}

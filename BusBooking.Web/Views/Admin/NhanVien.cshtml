@@ -1,0 +1,136 @@
+@model IReadOnlyList<NhanVien>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Nhân viên soát vé";
+
+    var thongKe = ViewBag.ThongKe as Dictionary<string, (int SoDon, decimal TongTien)>
+                  ?? new Dictionary<string, (int, decimal)>();
+}
+
+<div class="admin-top">
+    <h1>Nhân viên soát vé</h1>
+    <p class="admin-sub">
+        Tài khoản nội bộ chỉ được soát vé và thu tiền mặt tại xe — không xem được
+        danh mục, giá, báo cáo doanh thu hay hoàn tiền.
+    </p>
+</div>
+
+@* Thông báo TempData do _AdminLayout hiển thị — không lặp lại ở đây. *@
+
+<div class="card" style="margin-bottom:16px;">
+    <h2 style="font-size:15px; margin:0 0 12px;">Thêm tài khoản</h2>
+
+    <form method="post" asp-controller="Admin" asp-action="TaoNhanVien">
+        @Html.AntiForgeryToken()
+
+        <div class="form-row" style="grid-template-columns:repeat(4,1fr);">
+            <div class="field">
+                <label for="TenDangNhap">Tên đăng nhập</label>
+                <input id="TenDangNhap" name="TenDangNhap" required
+                       placeholder="soatve01" autocomplete="off" />
+                <span class="hint">Chữ không dấu, số, dấu chấm/gạch</span>
+            </div>
+
+            <div class="field">
+                <label for="HoTen">Họ tên</label>
+                <input id="HoTen" name="HoTen" required placeholder="Nguyễn Văn A" />
+            </div>
+
+            <div class="field">
+                <label for="SoDienThoai">Số điện thoại</label>
+                <input id="SoDienThoai" name="SoDienThoai" inputmode="numeric"
+                       placeholder="0901234567" />
+            </div>
+
+            <div class="field">
+                <label for="MatKhau">Mật khẩu ban đầu</label>
+                <input id="MatKhau" name="MatKhau" type="password" required
+                       minlength="8" autocomplete="new-password" />
+                <span class="hint">Tối thiểu 8 ký tự</span>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="margin-top:14px;">
+            Tạo tài khoản
+        </button>
+    </form>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Tên đăng nhập</th>
+                <th scope="col">Họ tên</th>
+                <th scope="col">SĐT</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col" class="num">Đơn đã thu (30 ngày)</th>
+                <th scope="col" class="num">Tiền mặt (30 ngày)</th>
+                <th scope="col" class="col-phu">Đăng nhập cuối</th>
+                <th scope="col" class="col-action"><span class="sr-only">Hành động</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr>
+                    <td colspan="8" style="text-align:center; padding:34px; color:var(--muted);">
+                        Chưa có nhân viên soát vé nào. Tạo tài khoản ở khung phía trên.
+                    </td>
+                </tr>
+            }
+            @foreach (var n in Model)
+            {
+                var tk = thongKe.TryGetValue(n.HoTen, out var v) ? v : (0, 0m);
+
+                <tr>
+                    <td class="mono" style="font-size:12.5px; font-weight:700;">@n.TenDangNhap</td>
+                    <td><b>@n.HoTen</b></td>
+                    <td style="font-size:12.5px; color:var(--muted);">@(n.SoDienThoai ?? "—")</td>
+                    <td>
+                        @if (n.TrangThai)
+                        {
+                            <span class="badge badge-ok">Đang hoạt động</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-danger">Đã khóa</span>
+                        }
+                    </td>
+                    <td class="num">@tk.Item1</td>
+                    <td class="num">@tk.Item2.ToString("N0")&nbsp;đ</td>
+                    <td class="col-phu" style="font-size:12.5px; color:var(--muted);">
+                        @(n.LanDangNhapCuoi?.ToString("dd/MM HH:mm") ?? "—")
+                    </td>
+                    <td class="col-action" style="white-space:nowrap;">
+                        <form method="post" asp-controller="Admin" asp-action="DatLaiMatKhauNhanVien"
+                              asp-route-id="@n.MaNhanVien" style="display:inline"
+                              onsubmit="var p = prompt('Mật khẩu mới cho @n.TenDangNhap (tối thiểu 8 ký tự):');
+                                        if (p === null) return false;
+                                        this.MatKhau.value = p; return true;">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="MatKhau" value="" />
+                            <button type="submit" class="btn btn-ghost btn-sm">Đặt lại mật khẩu</button>
+                        </form>
+
+                        <form method="post" asp-controller="Admin" asp-action="DoiTrangThaiNhanVien"
+                              asp-route-id="@n.MaNhanVien" style="display:inline"
+                              onsubmit="return confirm('@(n.TrangThai ? "Khóa" : "Mở lại") tài khoản @n.TenDangNhap?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-ghost btn-sm"
+                                    style="color:@(n.TrangThai ? "var(--danger)" : "var(--ok-strong)");">
+                                @(n.TrangThai ? "Khóa" : "Mở lại")
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p style="font-size:12.5px; color:var(--muted); margin-top:14px; line-height:1.8;">
+    Nhân viên đăng nhập tại <a asp-controller="SoatVe" asp-action="DangNhap">/soat-ve/dang-nhap</a>.
+    Khóa tài khoản có hiệu lực ngay ở lần tải trang kế tiếp (tối đa 5 phút do bộ nhớ đệm
+    kiểm tra cookie).
+</p>

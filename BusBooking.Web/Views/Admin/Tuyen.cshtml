@@ -1,0 +1,97 @@
+@model IReadOnlyList<TuyenAdminDto>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Tuyến xe";
+    var tuKhoa = ViewBag.TuKhoa as string;
+    var trangThai = ViewBag.TrangThai as byte?;
+}
+
+<div class="admin-top">
+    <h1>Tuyến xe</h1>
+
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <form method="get" asp-controller="Admin" asp-action="Tuyen"
+              style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input name="tuKhoa" value="@tuKhoa" aria-label="Tìm tuyến theo mã hoặc tên" placeholder="Mã / tên tuyến"
+                   style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                          font-size:14px; font-family:inherit; width:200px; background:var(--card);" />
+            <select name="trangThai" aria-label="Lọc theo trạng thái tuyến"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card);">
+                <option value="">Tất cả trạng thái</option>
+                <option value="1" selected="@(trangThai == 1)">Đang bán</option>
+                <option value="0" selected="@(trangThai == 0)">Đã ẩn</option>
+            </select>
+            <button type="submit" class="btn btn-outline btn-sm">Lọc</button>
+        </form>
+
+        <a class="btn btn-primary btn-sm" asp-controller="Admin" asp-action="TaoTuyen">+ Thêm tuyến</a>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Mã</th>
+                <th scope="col">Tuyến</th>
+                <th scope="col">Bến đi → bến đến</th>
+                <th scope="col" class="num">Km</th>
+                <th scope="col" class="num">Thời gian</th>
+                <th scope="col" class="num">Giá mặc định</th>
+                <th scope="col" class="num">Chuyến</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="9" style="text-align:center; padding:34px; color:var(--muted);">
+                    Không có tuyến phù hợp.
+                </td></tr>
+            }
+            @foreach (var t in Model)
+            {
+                var (nhan, css) = t.TrangThai == 1
+                    ? ("Đang bán", "badge-ok")
+                    : ("Đã ẩn", "badge-warn");
+                var mauNut = t.TrangThai == 1 ? "var(--danger)" : "var(--ok-strong)";
+
+                <tr>
+                    <td class="mono" style="font-size:12px;">@t.MaCode</td>
+                    <td><b>@t.TenTuyen</b></td>
+                    <td style="font-size:12.5px; color:var(--muted);">
+                        @t.BenDi <span style="opacity:.6;">→</span> @t.BenDen
+                    </td>
+                    <td class="num">@(t.KhoangCachKm is { } km ? km.ToString("N0") : "—")</td>
+                    <td class="num">
+                        @(t.ThoiGianPhut is { } p ? $"{p / 60}h{p % 60:00}" : "—")
+                    </td>
+                    <td class="num"><b>@t.GiaVeCoBan.ToString("N0")&nbsp;đ</b></td>
+                    <td class="num">@t.SoChuyen</td>
+                    <td><span class="badge @css">@nhan</span></td>
+                    <td style="white-space:nowrap;">
+                        <a class="btn btn-outline btn-sm"
+                           asp-controller="Admin" asp-action="SuaTuyen"
+                           asp-route-id="@t.MaTuyen">Sửa</a>
+
+                        <form method="post" asp-controller="Admin" asp-action="DoiTrangThaiTuyen"
+                              asp-route-id="@t.MaTuyen" style="display:inline"
+                              onsubmit="return confirm('@(t.TrangThai == 1 ? "Ẩn" : "Mở lại") tuyến @t.TenTuyen?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-ghost btn-sm" style="color:@mauNut;">
+                                @(t.TrangThai == 1 ? "Ẩn" : "Mở")
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p style="font-size:12.5px; color:var(--muted); margin-top:14px;">
+    Giá mặc định của tuyến được điền sẵn khi tạo chuyến. Thời gian di chuyển dùng để
+    tính giờ đến dự kiến và kiểm tra xe có rảnh (cả lượt đi và về).
+</p>

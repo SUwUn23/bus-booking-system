@@ -1,0 +1,42 @@
+@{
+    ViewData["Title"] = "Không có quyền truy cập";
+
+    /* Mời người dùng quay lại đúng khu của vai trò hiện tại, thay vì để họ lạc
+       trong một trang lỗi không có đường ra. */
+    var laQuanTri = User.IsInRole(VaiTro.QuanTri);
+    var laSoatVe = User.IsInRole(VaiTro.SoatVe);
+
+    var nha = laQuanTri ? "/admin" : laSoatVe ? "/soat-ve" : "/";
+    var nhanNha = laQuanTri ? "Về trang quản trị"
+                : laSoatVe ? "Về trang soát vé"
+                : "Về trang chủ";
+}
+
+<div class="container-narrow" style="padding:56px 20px;">
+    <div class="card" style="max-width:520px; margin:0 auto; padding:34px; text-align:center;">
+
+        <div style="width:56px; height:56px; margin:0 auto 16px; border-radius:50%;
+                    display:grid; place-items:center; background:var(--warn-soft); color:var(--warn);">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+                <path d="M12 8v5M12 16.5v.5" fill="none" stroke="currentColor"
+                      stroke-width="2" stroke-linecap="round" />
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+        </div>
+
+        <h1 style="font-size:20px; margin:0 0 8px;">Không có quyền truy cập</h1>
+        <p style="font-size:14px; color:var(--muted); margin:0 0 22px; line-height:1.6;">
+            Tài khoản <b>@User.Identity?.Name</b> đã đăng nhập nhưng không được phép mở
+            trang này. Nếu bạn cho rằng đây là nhầm lẫn, hãy liên hệ quản trị viên.
+        </p>
+
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            <a class="btn btn-primary" href="@nha">@nhanNha</a>
+
+            <form asp-controller="TaiKhoan" asp-action="DangXuat" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline">Đăng xuất</button>
+            </form>
+        </div>
+    </div>
+</div>

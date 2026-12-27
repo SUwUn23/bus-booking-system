@@ -1,0 +1,159 @@
+@model ThuTienMatVm
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Tiền mặt thu tại xe";
+}
+
+<div class="admin-top">
+    <h1>Tiền mặt thu tại xe</h1>
+    <p class="admin-sub">
+        Đối chiếu tiền mặt nhân viên đã thu của các đơn “thanh toán khi lên xe”.
+    </p>
+</div>
+
+<form method="get" asp-controller="Admin" asp-action="ThuTienMat"
+      style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+    <label for="tuNgay" style="font-size:13px; color:var(--muted);">Từ</label>
+    <input type="text" id="tuNgay" name="tuNgay" data-datepicker
+           value="@Model.Tu.ToString("yyyy-MM-dd")" placeholder="dd/mm/yyyy"
+           style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                  font-size:14px; font-family:inherit; background:var(--card); width:130px;" />
+
+    <label for="denNgay" style="font-size:13px; color:var(--muted);">đến</label>
+    <input type="text" id="denNgay" name="denNgay" data-datepicker
+           value="@Model.Den.ToString("yyyy-MM-dd")" placeholder="dd/mm/yyyy"
+           style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                  font-size:14px; font-family:inherit; background:var(--card); width:130px;" />
+
+    <button type="submit" class="btn btn-outline btn-sm">Áp dụng bộ lọc</button>
+</form>
+
+<div class="kpi-grid" style="margin-bottom:18px;">
+    <div class="kpi-card">
+        <div class="kpi-label">Đã thu tiền mặt</div>
+        <div class="kpi-value">@Model.TongTien.ToString("N0")&nbsp;đ</div>
+        <div class="kpi-foot">@Model.SoDon đơn · @Model.Tu.ToString("dd/MM") – @Model.Den.ToString("dd/MM")</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-label">Chưa thu (còn nợ)</div>
+        <div class="kpi-value" style="color:var(--warn);">@Model.ChoThu.ToString("N0")&nbsp;đ</div>
+        <div class="kpi-foot">@Model.SoDonChoThu đơn đang giữ ghế</div>
+    </div>
+</div>
+
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:18px;">
+
+    <div class="card">
+        <h3 style="font-size:15px; margin-bottom:12px;">Theo nhân viên thu</h3>
+        @if (Model.TheoNhanVien.Count == 0)
+        {
+            <p style="color:var(--muted); font-size:13.5px;">Chưa có khoản thu nào.</p>
+        }
+        else
+        {
+            <table class="data" style="width:100%;">
+                <thead>
+                    <tr><th scope="col">Nhân viên</th><th scope="col" class="num">Số đơn</th><th scope="col" class="num">Tiền mặt</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var n in Model.TheoNhanVien)
+                    {
+                        <tr>
+                            <td><b>@n.NguoiThu</b></td>
+                            <td class="num">@n.SoDon</td>
+                            <td class="num"><b>@n.TongTien.ToString("N0")&nbsp;đ</b></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="card">
+        <h3 style="font-size:15px; margin-bottom:12px;">Theo chuyến</h3>
+        @if (Model.TheoChuyen.Count == 0)
+        {
+            <p style="color:var(--muted); font-size:13.5px;">Chưa có khoản thu nào.</p>
+        }
+        else
+        {
+            <div class="table-wrap" style="max-height:320px; overflow:auto;">
+                <table class="data" style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th scope="col">Chuyến</th>
+                            <th scope="col" class="num">Số đơn</th>
+                            <th scope="col" class="num">Tiền mặt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.TheoChuyen)
+                        {
+                            <tr>
+                                <td>
+                                    <div style="font-size:13px;">@c.TenTuyen</div>
+                                    <div style="font-size:11.5px; color:var(--muted);">
+                                        @c.Gio.ToString("HH:mm") · @c.NgayDi.ToString("dd/MM") · @c.BienSo
+                                    </div>
+                                </td>
+                                <td class="num">@c.SoDon</td>
+                                <td class="num"><b>@c.TongTien.ToString("N0")&nbsp;đ</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Mã đơn</th>
+                <th scope="col">Khách</th>
+                <th scope="col">Chuyến</th>
+                <th scope="col" class="num">Số tiền</th>
+                <th scope="col">Người thu</th>
+                <th scope="col">Thời điểm thu</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.ChiTiet.Count == 0)
+            {
+                <tr>
+                    <td colspan="6" style="text-align:center; padding:34px; color:var(--muted);">
+                        Chưa có khoản tiền mặt nào trong khoảng đã chọn.
+                    </td>
+                </tr>
+            }
+            @foreach (var d in Model.ChiTiet)
+            {
+                <tr>
+                    <td>
+                        <a class="mono" style="font-size:11.5px; font-weight:700;"
+                           asp-controller="Admin" asp-action="ChiTietDonHang"
+                           asp-route-id="@d.MaDatCho">@d.MaCode</a>
+                    </td>
+                    <td>
+                        <div style="font-weight:600;">@d.KhachHang</div>
+                        <div style="font-size:12px; color:var(--muted);">@d.SoDienThoai</div>
+                    </td>
+                    <td>
+                        <div style="font-size:13px;">@d.TenTuyen</div>
+                        <div style="font-size:11.5px; color:var(--muted);">
+                            @d.Gio.ToString("HH:mm") · @d.NgayDi.ToString("dd/MM")
+                        </div>
+                    </td>
+                    <td class="num"><b>@d.SoTien.ToString("N0")&nbsp;đ</b></td>
+                    <td>@(d.NguoiThu ?? "—")</td>
+                    <td style="font-size:12.5px; color:var(--muted);">
+                        @(d.ThoiGianThu?.ToString("dd/MM/yyyy HH:mm") ?? "—")
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

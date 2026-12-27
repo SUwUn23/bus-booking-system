@@ -1,0 +1,104 @@
+@model IReadOnlyList<XeAdminDto>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Xe & sơ đồ ghế";
+    var tuKhoa = ViewBag.TuKhoa as string;
+    var trangThai = ViewBag.TrangThai as byte?;
+    var maNhaXe = ViewBag.MaNhaXe as int?;
+    var dsNhaXe = ViewBag.DanhSachNhaXe as IReadOnlyList<NhaXe> ?? Array.Empty<NhaXe>();
+}
+
+<div class="admin-top">
+    <h1>Xe &amp; sơ đồ ghế</h1>
+
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <form method="get" asp-controller="Admin" asp-action="Xe"
+              style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input name="tuKhoa" value="@tuKhoa" aria-label="Tìm xe theo biển số hoặc tên" placeholder="Biển số / loại xe"
+                   style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                          font-size:14px; font-family:inherit; width:180px; background:var(--card);" />
+            <select name="maNhaXe" aria-label="Lọc theo nhà xe"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card);">
+                <option value="">Tất cả nhà xe</option>
+                @foreach (var n in dsNhaXe)
+                {
+                    <option value="@n.MaNhaXe" selected="@(maNhaXe == n.MaNhaXe)">@n.TenNhaXe</option>
+                }
+            </select>
+            <select name="trangThai" aria-label="Lọc theo trạng thái xe"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card);">
+                <option value="">Tất cả trạng thái</option>
+                <option value="1" selected="@(trangThai == 1)">Đang dùng</option>
+                <option value="0" selected="@(trangThai == 0)">Đã ẩn</option>
+            </select>
+            <button type="submit" class="btn btn-outline btn-sm">Lọc</button>
+        </form>
+
+        <a class="btn btn-primary btn-sm" asp-controller="Admin" asp-action="TaoXe">+ Thêm xe</a>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Biển số</th>
+                <th scope="col">Loại xe</th>
+                <th scope="col">Nhà xe</th>
+                <th scope="col">Vùng</th>
+                <th scope="col" class="num">Số ghế</th>
+                <th scope="col" class="num">VIP / tầng</th>
+                <th scope="col" class="num">Chuyến</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="9" style="text-align:center; padding:34px; color:var(--muted);">
+                    Không có xe phù hợp.
+                </td></tr>
+            }
+            @foreach (var x in Model)
+            {
+                var (nhan, css) = x.TrangThai == 1
+                    ? ("Đang dùng", "badge-ok")
+                    : ("Đã ẩn", "badge-warn");
+                var mauNut = x.TrangThai == 1 ? "var(--danger)" : "var(--ok-strong)";
+
+                <tr>
+                    <td class="mono" style="font-size:12.5px;"><b>@x.BienSo</b></td>
+                    <td>@x.LoaiXe</td>
+                    <td style="font-size:13px;">@(x.NhaXe ?? "—")</td>
+                    <td style="font-size:13px; color:var(--muted);">@(x.TinhThanh ?? "—")</td>
+                    <td class="num">@x.SoGhe <span style="color:var(--muted);">(@x.SoTang tầng)</span></td>
+                    <td class="num">@(x.VipMoiTang == 0 ? "—" : x.VipMoiTang.ToString())</td>
+                    <td class="num">@x.SoChuyen</td>
+                    <td><span class="badge @css">@nhan</span></td>
+                    <td style="white-space:nowrap;">
+                        <a class="btn btn-outline btn-sm"
+                           asp-controller="Admin" asp-action="SuaXe"
+                           asp-route-id="@x.MaXe">Sửa</a>
+
+                        <form method="post" asp-controller="Admin" asp-action="DoiTrangThaiXe"
+                              asp-route-id="@x.MaXe" style="display:inline"
+                              onsubmit="return confirm('@(x.TrangThai == 1 ? "Ẩn" : "Mở lại") xe @x.BienSo?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-ghost btn-sm" style="color:@mauNut;">
+                                @(x.TrangThai == 1 ? "Ẩn" : "Mở")
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p style="font-size:12.5px; color:var(--muted); margin-top:14px;">
+    Sơ đồ ghế được sinh tự động theo số ghế/số tầng/số ghế VIP. Xe đã xếp chuyến
+    không thể đổi sơ đồ — hãy tạo xe mới nếu cần cấu hình khác.
+</p>

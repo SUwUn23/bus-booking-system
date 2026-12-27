@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · Quản trị BusBooking</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body class="adm-body">
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var tieuDe = ViewData["Title"]?.ToString() ?? "Quản trị";
+
+    // Nhóm điều hướng: giữ một chỗ duy nhất để thêm/bớt mục không phải sửa 4 nơi.
+    var nhom = new (string Ten, (string Action, string Nhan, string Icon)[] Muc)[]
+    {
+        ("Tổng quan", new[]
+        {
+            ("Index", "Bảng điều khiển", "nav-dashboard")
+        }),
+        ("Vận hành", new[]
+        {
+            ("Chuyen",       "Chuyến xe",        "nav-trips"),
+            ("DonHang",      "Đơn hàng",         "nav-orders"),
+            ("ThuTienMat",   "Tiền mặt tại xe",  "nav-orders"),
+            ("NhanVien",     "Nhân viên soát vé","nav-operator")
+        }),
+        ("Danh mục", new[]
+        {
+            ("Tuyen",  "Tuyến xe",         "nav-route"),
+            ("NhaXe",  "Nhà xe",           "nav-operator"),
+            ("Xe",     "Xe & sơ đồ ghế",   "nav-trips")
+        }),
+        ("Hệ thống", new[]
+        {
+            ("CauHinh", "Cấu hình giá", "nav-settings")
+        })
+    };
+
+    // Màn hình con (TaoChuyen, SuaXe…) vẫn phải sáng mục cha tương ứng.
+    string MucCha(string act) => act switch
+    {
+        "TaoChuyen" or "SuaChuyen" => "Chuyen",
+        "TaoTuyen" or "SuaTuyen" => "Tuyen",
+        "TaoNhaXe" or "SuaNhaXe" => "NhaXe",
+        "TaoXe" or "SuaXe" => "Xe",
+        "ChiTietDonHang" => "DonHang",
+        _ => act ?? ""
+    };
+
+    var dangO = MucCha(action ?? "");
+    var chuDau = (User.Identity?.Name ?? "A").Trim();
+    chuDau = chuDau.Length > 0 ? chuDau[..1].ToUpperInvariant() : "A";
+}
+
+<div class="adm">
+
+    <aside class="adm-side" id="adm-side">
+        <a class="adm-brand" asp-controller="Admin" asp-action="Index">
+            <span class="adm-brand-mark">
+                <img src="~/images/ui/bus-logo.svg" alt="" width="18" height="18" />
+            </span>
+            <span class="adm-brand-text">
+                BusBooking
+                <small>Quản trị</small>
+            </span>
+        </a>
+
+        <nav class="adm-nav" aria-label="Điều hướng quản trị">
+            @foreach (var g in nhom)
+            {
+                <div class="adm-nav-group">@g.Ten</div>
+                foreach (var m in g.Muc)
+                {
+                    var active = dangO == m.Action;
+                    <a asp-controller="Admin" asp-action="@m.Action"
+                       class="adm-nav-link @(active ? "is-active" : "")"
+                       aria-current="@(active ? "page" : null)">
+                        <span class="adm-ico" style="--ico:url('/images/ui/@(m.Icon).svg')" aria-hidden="true"></span>
+                        <span>@m.Nhan</span>
+                    </a>
+                }
+            }
+        </nav>
+
+        <div class="adm-side-foot">
+            <a class="adm-nav-link" asp-controller="SoatVe" asp-action="Index">
+                <span class="adm-ico" style="--ico:url('/images/ui/icon-ticket.svg')" aria-hidden="true"></span>
+                <span>Quầy soát vé</span>
+            </a>
+            <a class="adm-nav-link" asp-controller="Home" asp-action="Index" target="_blank" rel="noopener">
+                <span class="adm-ico" style="--ico:url('/images/ui/nav-home.svg')" aria-hidden="true"></span>
+                <span>Xem website</span>
+                <svg class="adm-ext" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                    <path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                          fill="none" stroke="currentColor" stroke-width="1.8"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </a>
+
+            <div class="adm-user">
+                <span class="adm-avatar" aria-hidden="true">@chuDau</span>
+                <span class="adm-user-text">
+                    <b>@User.Identity?.Name</b>
+                    <small>Quản trị viên</small>
+                </span>
+                <form asp-controller="TaiKhoan" asp-action="DangXuat" method="post" class="adm-logout">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" title="Đăng xuất" aria-label="Đăng xuất">
+                        <span class="adm-ico" style="--ico:url('/images/ui/nav-logout.svg')" aria-hidden="true"></span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </aside>
+
+    <div class="adm-scrim" id="adm-scrim" hidden></div>
+
+    <div class="adm-main">
+        <header class="adm-topbar">
+            <button type="button" class="adm-burger" id="adm-burger"
+                    aria-label="Mở menu điều hướng" aria-controls="adm-side" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+
+            <nav class="adm-crumb" aria-label="Đường dẫn">
+                <span>Quản trị</span>
+                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <b>@tieuDe</b>
+            </nav>
+
+            <div class="adm-topbar-right">
+                <a class="adm-chip" asp-controller="SoatVe" asp-action="Index">
+                    <span class="adm-ico" style="--ico:url('/images/ui/icon-ticket.svg')" aria-hidden="true"></span>
+                    <span class="adm-chip-text">Soát vé</span>
+                </a>
+            </div>
+        </header>
+
+        <main class="adm-content">
+            @if (TempData["ThongBao"] is string tb)
+            {
+                <div class="alert alert-ok" role="status">@tb</div>
+            }
+            @if (TempData["Loi"] is string loi)
+            {
+                <div class="alert alert-error" role="alert">@loi</div>
+            }
+            @RenderBody()
+        </main>
+    </div>
+</div>
+
+<script src="~/js/site.js" asp-append-version="true"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/vn.js"></script>
+<script>
+/* Mọi ô ngày trong trang admin: hiển thị dd/MM/yyyy, gửi lên yyyy-MM-dd */
+document.querySelectorAll('input[data-datepicker]').forEach(function (el) {
+    if (!window.flatpickr) return;
+    flatpickr(el, {
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altFormat: 'd/m/Y',
+        locale: 'vn',
+        allowInput: true
+    });
+});
+
+/* Menu trượt cho điện thoại: mở bằng nút hamburger, đóng bằng scrim / Esc */
+(function () {
+    var burger = document.getElementById('adm-burger');
+    var scrim = document.getElementById('adm-scrim');
+    if (!burger || !scrim) return;
+
+    function moDong(mo) {
+        document.body.classList.toggle('adm-nav-open', mo);
+        burger.setAttribute('aria-expanded', mo ? 'true' : 'false');
+        scrim.hidden = !mo;
+    }
+
+    burger.addEventListener('click', function () {
+        moDong(!document.body.classList.contains('adm-nav-open'));
+    });
+    scrim.addEventListener('click', function () { moDong(false); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') moDong(false);
+    });
+    // Chọn xong một mục thì đóng menu để thấy nội dung
+    document.querySelectorAll('.adm-nav a').forEach(function (a) {
+        a.addEventListener('click', function () { moDong(false); });
+    });
+})();
+</script>
+<script>
+/* Gắn nhãn cột vào từng ô để CSS dựng bảng thành dạng thẻ ở màn hẹp.
+   Sinh từ <thead> thay vì viết tay data-label cho từng ô: 5 bảng × ~9 cột là
+   ~45 chỗ dễ gõ sai và dễ lệch khi ai đó thêm cột. Có JS thì đẹp, không có JS
+   thì quay về bảng cuộn ngang như trước — không hỏng. */
+(function () {
+    document.querySelectorAll('table.data').forEach(function (tbl) {
+        var ths = Array.prototype.map.call(
+            tbl.querySelectorAll('thead th'),
+            function (th) { return th.textContent.trim(); });
+
+        if (!ths.length) return;
+
+        tbl.querySelectorAll('tbody tr').forEach(function (tr) {
+            Array.prototype.forEach.call(tr.children, function (td, i) {
+                var nhan = ths[i] || '';
+                if (nhan) td.setAttribute('data-label', nhan);
+            });
+        });
+    });
+})();
+</script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

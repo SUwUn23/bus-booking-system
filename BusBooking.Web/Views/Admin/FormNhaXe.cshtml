@@ -1,0 +1,162 @@
+@model NhaXeFormVm
+@{
+    Layout = "_AdminLayout";
+    var laSua = Model.MaNhaXe is not null;
+    ViewData["Title"] = laSua ? "Sửa nhà xe" : "Thêm nhà xe";
+}
+
+<div class="admin-top">
+    <h1>@(laSua ? $"Sửa nhà xe #{Model.MaNhaXe}" : "Thêm nhà xe")</h1>
+    <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="NhaXe">← Danh sách</a>
+</div>
+
+<div style="max-width:720px;">
+    <div class="card">
+        <form method="post" enctype="multipart/form-data"
+              asp-controller="Admin"
+              asp-action="@(laSua ? "SuaNhaXe" : "TaoNhaXe")"
+              asp-route-id="@Model.MaNhaXe">
+
+            @Html.AntiForgeryToken()
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-error" role="alert">
+                    @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                    {
+                        <div>@e.ErrorMessage</div>
+                    }
+                </div>
+            }
+
+            <div class="form-stack">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="MaCode">Mã nhà xe</label>
+                        <input id="MaCode" name="MaCode" value="@Model.MaCode"
+                               placeholder="VD: PN" required maxlength="20" />
+                    </div>
+                    <div class="field">
+                        <label for="TrangThai">Trạng thái</label>
+                        <select id="TrangThai" name="TrangThai">
+                            <option value="1" selected="@(Model.TrangThai == 1)">Đang hợp tác</option>
+                            <option value="0" selected="@(Model.TrangThai == 0)">Ẩn</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="TenNhaXe">Tên nhà xe</label>
+                    <input id="TenNhaXe" name="TenNhaXe" value="@Model.TenNhaXe"
+                           required maxlength="100" placeholder="VD: Phương Nam Express" />
+                </div>
+
+                <div class="field">
+                    <label for="MoTa">Mô tả ngắn</label>
+                    <input id="MoTa" name="MoTa" value="@Model.MoTa" maxlength="255"
+                           placeholder="VD: Giường nằm cao cấp tuyến miền Tây" />
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="MauLogo">Màu logo</label>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <input type="color" id="MauLogo" name="MauLogo" value="@Model.MauLogo"
+                                   style="width:52px; height:42px; padding:2px; border-radius:8px;
+                                          border:1.5px solid var(--line); background:var(--card);" />
+                            <input id="MauLogoText" value="@Model.MauLogo" maxlength="7" aria-label="Mã màu logo (dạng #rrggbb)"
+                                   style="flex:1; border:1.5px solid var(--line); border-radius:9px;
+                                          padding:9px 12px; font-family:inherit;" />
+                        </div>
+                        <span class="hint">Dùng cho monogram khi chưa có ảnh.</span>
+                    </div>
+
+                    <div class="field">
+                        <label for="TinhThanh">Vùng hoạt động</label>
+                        <input id="TinhThanh" name="TinhThanh" value="@Model.TinhThanh"
+                               list="ds-tinh" maxlength="100" placeholder="VD: TP. Hồ Chí Minh" />
+                        <datalist id="ds-tinh">
+                            <option value="TP. Hồ Chí Minh"></option>
+                            <option value="Hà Nội"></option>
+                            <option value="Lâm Đồng"></option>
+                            <option value="Cần Thơ"></option>
+                            <option value="Đắk Lắk"></option>
+                            <option value="Hải Phòng"></option>
+                            <option value="Lào Cai"></option>
+                            <option value="Đà Nẵng"></option>
+                            <option value="Khánh Hòa"></option>
+                        </datalist>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="DiemDanhGia">Điểm đánh giá</label>
+                        <input type="number" id="DiemDanhGia" name="DiemDanhGia"
+                               value="@Model.DiemDanhGia" min="0" max="5" step="0.1" required />
+                    </div>
+                    <div class="field">
+                        <label for="AnhFile">Ảnh nhà xe</label>
+                        <input type="file" id="AnhFile" name="AnhFile"
+                               accept=".jpg,.jpeg,.png,.webp" />
+                        <span class="hint">JPG/PNG/WEBP, tối đa 2MB. Ảnh mới sẽ thay và xóa ảnh cũ.</span>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label>Xem trước</label>
+                    <div id="khung-anh" style="width:180px; height:110px; border-radius:12px;
+                                               border:1px dashed var(--line); overflow:hidden;
+                                               display:grid; place-items:center; background:var(--bg);">
+                        @if (!string.IsNullOrWhiteSpace(Model.AnhUrl))
+                        {
+                            <img id="anh-xem" src="@Model.AnhUrl" alt=""
+                                 style="width:100%; height:100%; object-fit:cover;" />
+                        }
+                        else
+                        {
+                            <img id="anh-xem" alt="" style="display:none; width:100%; height:100%; object-fit:cover;" />
+                            <span id="anh-trong" style="font-size:12px; color:var(--muted);">Chưa có ảnh</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:22px;">
+                <button type="submit" class="btn btn-primary">
+                    @(laSua ? "Lưu thay đổi" : "Tạo nhà xe")
+                </button>
+                <a class="btn btn-outline" asp-controller="Admin" asp-action="NhaXe">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const mau = document.getElementById('MauLogo');
+    const mauText = document.getElementById('MauLogoText');
+    const file = document.getElementById('AnhFile');
+    const anh = document.getElementById('anh-xem');
+    const trong = document.getElementById('anh-trong');
+
+    if (mau && mauText) {
+        mau.addEventListener('input', function () { mauText.value = mau.value; });
+        mauText.addEventListener('input', function () {
+            if (/^#[0-9a-fA-F]{6}$/.test(mauText.value)) mau.value = mauText.value;
+        });
+    }
+
+    if (file && anh) {
+        file.addEventListener('change', function () {
+            const f = file.files && file.files[0];
+            if (!f) return;
+            anh.src = URL.createObjectURL(f);
+            anh.style.display = 'block';
+            if (trong) trong.style.display = 'none';
+        });
+    }
+})();
+</script>
+}

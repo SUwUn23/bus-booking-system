@@ -1,0 +1,147 @@
+@model TuyenFormVm
+@{
+    Layout = "_AdminLayout";
+    var laSua = Model.MaTuyen is not null;
+    ViewData["Title"] = laSua ? "Sửa tuyến xe" : "Thêm tuyến xe";
+}
+
+<div class="admin-top">
+    <h1>@(laSua ? $"Sửa tuyến #{Model.MaTuyen}" : "Thêm tuyến xe")</h1>
+    <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="Tuyen">← Danh sách</a>
+</div>
+
+<div style="max-width:680px;">
+    <div class="card">
+        <form method="post"
+              asp-controller="Admin"
+              asp-action="@(laSua ? "SuaTuyen" : "TaoTuyen")"
+              asp-route-id="@Model.MaTuyen">
+
+            @Html.AntiForgeryToken()
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-error" role="alert">
+                    @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                    {
+                        <div>@e.ErrorMessage</div>
+                    }
+                </div>
+            }
+
+            @if (Model.CoChuyenSapChay)
+            {
+                <div class="alert alert-warn" style="margin-bottom:16px;" role="status">
+                    Tuyến còn chuyến sắp chạy. Đổi bến/khoảng cách sẽ không tự cập nhật các chuyến đã tạo.
+                </div>
+            }
+
+            <div class="form-stack">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="MaCode">Mã tuyến</label>
+                        <input id="MaCode" name="MaCode" value="@Model.MaCode"
+                               placeholder="VD: SGN-DLT" required maxlength="20" />
+                        <span class="hint">Chữ, số và dấu gạch ngang. Không trùng tuyến khác.</span>
+                    </div>
+                    <div class="field">
+                        <label for="TrangThai">Trạng thái</label>
+                        <select id="TrangThai" name="TrangThai">
+                            <option value="1" selected="@(Model.TrangThai == 1)">Đang bán</option>
+                            <option value="0" selected="@(Model.TrangThai == 0)">Ẩn</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="MaBenDi">Bến đi</label>
+                        <select id="MaBenDi" name="MaBenDi" required>
+                            <option value="">— Chọn bến đi —</option>
+                            @foreach (var b in Model.DanhSachBen)
+                            {
+                                <option value="@b.MaBen" data-ten="@b.TenBen"
+                                        selected="@(b.MaBen == Model.MaBenDi)">
+                                    @b.TenBen · @b.TinhThanh
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="MaBenDen">Bến đến</label>
+                        <select id="MaBenDen" name="MaBenDen" required>
+                            <option value="">— Chọn bến đến —</option>
+                            @foreach (var b in Model.DanhSachBen)
+                            {
+                                <option value="@b.MaBen" data-ten="@b.TenBen"
+                                        selected="@(b.MaBen == Model.MaBenDen)">
+                                    @b.TenBen · @b.TinhThanh
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="TenTuyen">Tên tuyến</label>
+                    <input id="TenTuyen" name="TenTuyen" value="@Model.TenTuyen"
+                           placeholder="Tự điền theo bến đi/đến nếu để trống" maxlength="200" />
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="KhoangCachKm">Khoảng cách (km)</label>
+                        <input type="number" id="KhoangCachKm" name="KhoangCachKm"
+                               value="@Model.KhoangCachKm" min="1" max="5000" step="0.1" />
+                    </div>
+                    <div class="field">
+                        <label for="ThoiGianPhut">Thời gian di chuyển (phút)</label>
+                        <input type="number" id="ThoiGianPhut" name="ThoiGianPhut"
+                               value="@Model.ThoiGianPhut" min="1" max="5000" step="5" />
+                        <span class="hint">Dùng để tính giờ đến và kiểm tra xe rảnh.</span>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="GiaVeCoBan">Giá vé mặc định (đ)</label>
+                    <input type="number" id="GiaVeCoBan" name="GiaVeCoBan"
+                           value="@((long)Model.GiaVeCoBan)" min="0" step="1000" required />
+                    <span class="hint">Tự điền khi tạo chuyến; có thể chỉnh riêng từng chuyến.</span>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:22px;">
+                <button type="submit" class="btn btn-primary">
+                    @(laSua ? "Lưu thay đổi" : "Tạo tuyến")
+                </button>
+                <a class="btn btn-outline" asp-controller="Admin" asp-action="Tuyen">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const benDi = document.getElementById('MaBenDi');
+    const benDen = document.getElementById('MaBenDen');
+    const ten = document.getElementById('TenTuyen');
+
+    if (!benDi || !benDen || !ten) return;
+
+    ten.addEventListener('input', function () { ten.dataset.touched = '1'; });
+
+    function goiY() {
+        if (ten.dataset.touched === '1') return;
+
+        const a = benDi.selectedOptions[0]?.dataset.ten;
+        const b = benDen.selectedOptions[0]?.dataset.ten;
+
+        if (a && b) ten.value = a + ' - ' + b;
+    }
+
+    benDi.addEventListener('change', goiY);
+    benDen.addEventListener('change', goiY);
+})();
+</script>
+}

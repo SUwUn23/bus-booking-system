@@ -1,0 +1,118 @@
+@model QuenMatKhauVm
+@{
+    ViewData["Title"] = "Quên mật khẩu";
+}
+
+<div class="auth-page">
+    <div class="auth-split">
+
+        <section class="auth-hero" aria-labelledby="auth-hero-title">
+            <svg class="auth-hero-deco" viewBox="0 0 420 420" fill="none" aria-hidden="true">
+                <path d="M-30 330 C 70 330, 60 190, 168 190 S 300 70, 450 70"
+                      stroke="rgba(255,255,255,.15)" stroke-width="2" stroke-dasharray="7 9"
+                      stroke-linecap="round" />
+                <circle cx="168" cy="190" r="7" fill="rgba(242,96,12,.9)" />
+                <circle cx="168" cy="190" r="17" stroke="rgba(242,96,12,.35)" stroke-width="2" />
+            </svg>
+
+            <div class="auth-hero-brand">
+                <span class="auth-hero-mark">
+                    <img src="~/images/ui/bus-logo.svg" alt="" width="18" height="18" />
+                </span>
+                BusBooking
+            </div>
+
+            <h1 id="auth-hero-title">Lấy lại<br />quyền truy cập</h1>
+            <p class="auth-hero-sub">
+                Số điện thoại là tên đăng nhập của bạn. Chúng tôi gửi một mã xác thực
+                tới chính số đó — không ai khác nhận được mã.
+            </p>
+        </section>
+
+        <section class="auth-panel" aria-labelledby="auth-title">
+            <h2 class="auth-title" id="auth-title">Quên mật khẩu</h2>
+            <p class="auth-desc">
+                Nhập số điện thoại đã đăng ký để nhận mã xác thực.
+            </p>
+
+            @if (Model.ThongBaoThanhCong is not null)
+            {
+                <div class="alert alert-ok" role="status">@Model.ThongBaoThanhCong</div>
+            }
+
+            @if (Model.ThongBaoLoi is not null)
+            {
+                <div class="alert alert-error" role="alert">@Model.ThongBaoLoi</div>
+            }
+
+            <form method="post" asp-controller="TaiKhoan" asp-action="QuenMatKhau">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="DaGuiOtp" value="@(Model.DaGuiOtp ? "true" : "false")" />
+
+                <div class="form-stack">
+                    <div class="field">
+                        <label for="SoDienThoai">Số điện thoại</label>
+                        <input id="SoDienThoai" name="SoDienThoai" value="@Model.SoDienThoai"
+                               inputmode="numeric" autocomplete="tel" placeholder="0901234567"
+                               @(Model.DaGuiOtp ? "readonly" : "") required autofocus />
+                        @if (Model.DaGuiOtp)
+                        {
+                            <div class="hint">
+                                Muốn đổi số khác?
+                                <a asp-controller="TaiKhoan" asp-action="QuenMatKhau">Bắt đầu lại</a>.
+                            </div>
+                        }
+                    </div>
+
+                    @if (Model.DaGuiOtp)
+                    {
+                        <div class="field">
+                            <label for="Otp">Mã xác thực</label>
+                            <input id="Otp" name="Otp" value="@Model.Otp" inputmode="numeric"
+                                   autocomplete="one-time-code" maxlength="10" required />
+                            <div class="hint">Mã có hiệu lực 5 phút.</div>
+                        </div>
+
+                        <div class="field">
+                            <label for="MatKhauMoi">Mật khẩu mới</label>
+                            <input id="MatKhauMoi" name="MatKhauMoi" type="password"
+                                   autocomplete="new-password" minlength="8" required />
+                            <div class="hint">Tối thiểu 8 ký tự.</div>
+                        </div>
+
+                        <div class="field">
+                            <label for="XacNhanMatKhau">Nhập lại mật khẩu mới</label>
+                            <input id="XacNhanMatKhau" name="XacNhanMatKhau" type="password"
+                                   autocomplete="new-password" minlength="8" required />
+                        </div>
+                    }
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:20px;">
+                    @(Model.DaGuiOtp ? "Đặt lại mật khẩu" : "Gửi mã xác thực")
+                </button>
+
+                @if (Model.DaGuiOtp)
+                {
+                    <button type="submit" name="guiLai" value="1"
+                            class="btn btn-outline btn-block" style="margin-top:10px;">
+                        Gửi lại mã
+                    </button>
+                }
+            </form>
+
+            <p class="auth-switch">
+                Nhớ ra rồi?
+                <a asp-controller="TaiKhoan" asp-action="DangNhap">Đăng nhập</a>
+            </p>
+
+            @if (Support.Value.CoHotline)
+            {
+                <p class="auth-help">
+                    Không nhận được mã? Gọi hotline
+                    <a href="tel:@Support.Value.HotlineTel">@Support.Value.Hotline</a>.
+                </p>
+            }
+        </section>
+    </div>
+</div>

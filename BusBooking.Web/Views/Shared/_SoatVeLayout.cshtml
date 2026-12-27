@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] is null ? "Soát vé" : ViewData["Title"] + " · BusBooking")</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="scan-body">
+
+    @* Thanh trên cùng: chỉ có thông tin nhân viên và nút đăng xuất.
+       Không hiện menu quản trị — nhân viên soát vé không có quyền đó. *@
+    <header class="scan-header">
+        <div class="container inner">
+            <a class="logo" asp-controller="SoatVe" asp-action="Index">
+                <span class="mark"><img src="~/images/ui/bus-logo.svg" alt="" width="20" height="20" /></span>
+                BusBooking
+                <span class="scan-tag">Soát vé</span>
+            </a>
+
+            <div class="header-right">
+                <span class="scan-user">
+                    <img class="scan-avatar" src="~/images/ui/icon-ticket.svg" alt="" />
+                    <b>@User.Identity?.Name</b>
+                </span>
+
+                <form method="post" asp-controller="TaiKhoan" asp-action="DangXuat">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-ghost btn-sm">Đăng xuất</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="container" style="padding:22px 20px 48px;">
+        @if (TempData["Loi"] is string loi)
+        {
+            <div class="alert alert-error" role="alert">@loi</div>
+        }
+        @if (TempData["ThongBao"] is string tb)
+        {
+            <div class="alert alert-ok" role="status">@tb</div>
+        }
+
+        @RenderBody()
+    </main>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

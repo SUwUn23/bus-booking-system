@@ -1,0 +1,133 @@
+@model BusBooking.Web.Services.ChiTietHuyDon
+@{
+    ViewData["Title"] = "Hủy đơn hàng";
+    var don = Model.Don;
+    var hoan = Model.HoanTien;
+    var daThanhToan = don.TrangThai == 1;
+    var ve = don.DsVe.OrderBy(v => v.Ghe.ViTri).ToList();
+    var daHuy = don.TrangThai is 2 or 3;
+}
+
+<div class="container-narrow" style="padding:32px 20px 56px;">
+
+    <nav class="acc-crumb" aria-label="Đường dẫn">
+        <a asp-controller="Home" asp-action="Index">Trang chủ</a>
+        <span>›</span>
+        <a href="/tai-khoan?tab=don-hang">Đơn hàng của tôi</a>
+        <span>›</span>
+        <span class="cur">Hủy đơn</span>
+    </nav>
+
+    <h1 class="huy-h1">Hủy đơn hàng</h1>
+    <p class="huy-sub">Kiểm tra số tiền được hoàn trước khi xác nhận. Thao tác này không thể hoàn tác.</p>
+
+    @if (daHuy)
+    {
+        <div class="alert alert-warn" role="status">Đơn hàng này đã được hủy trước đó.</div>
+    }
+    else if (!hoan.ConHuyDuoc)
+    {
+        <div class="alert alert-error" role="alert">@hoan.MoTa</div>
+    }
+
+    <!-- ===== Tóm tắt đơn ===== -->
+    <section class="huy-card">
+        <div class="huy-card-head">
+            <span class="mono huy-code">@don.MaCode</span>
+            <span class="badge @(daThanhToan ? "badge-ok" : "badge-warn")">
+                @(daThanhToan ? "Đã thanh toán" : "Chờ thanh toán")
+            </span>
+        </div>
+
+        <div class="huy-route">
+            @don.Chuyen.Tuyen.BenDi.TenBen
+            <span class="ord-arrow">→</span>
+            @don.Chuyen.Tuyen.BenDen.TenBen
+        </div>
+
+        <dl class="huy-list">
+            <div><dt>Ngày đi</dt><dd>@don.Chuyen.NgayDi.ToString("dd/MM/yyyy")</dd></div>
+            <div><dt>Giờ khởi hành</dt><dd>@don.Chuyen.GioKhoiHanh.ToString("HH:mm")</dd></div>
+            <div><dt>Ghế</dt><dd>@string.Join(", ", ve.Select(v => v.Ghe.SoGhe))</dd></div>
+            <div><dt>Số vé</dt><dd>@don.SoLuongVe</dd></div>
+            <div><dt>Tổng tiền</dt><dd class="huy-money">@don.TongTien.ToString("N0") đ</dd></div>
+        </dl>
+    </section>
+
+    <!-- ===== Kết quả hoàn tiền ===== -->
+    <section class="huy-card huy-refund">
+        @if (!daThanhToan)
+        {
+            <div class="huy-refund-title">Đơn chưa thanh toán</div>
+            <p class="huy-refund-note">
+                Đơn này chưa được thanh toán nên không phát sinh hoàn tiền.
+                Khi hủy, ghế sẽ được nhả về trạng thái trống ngay lập tức.
+            </p>
+        }
+        else
+        {
+            <div class="huy-refund-title">
+                Số tiền hoàn dự kiến
+                <span class="huy-pct">@hoan.PhanTram%</span>
+            </div>
+
+            <div class="huy-refund-num">@hoan.SoTienHoan.ToString("N0") đ</div>
+
+            <dl class="huy-list" style="margin-top:14px;">
+                <div><dt>Tiền vé đã trả</dt><dd>@don.TongTien.ToString("N0") đ</dd></div>
+                <div><dt>Phí hủy giữ lại</dt><dd>@hoan.SoTienGiuLai.ToString("N0") đ</dd></div>
+            </dl>
+
+            <p class="huy-refund-note">@hoan.MoTa</p>
+            @if (hoan.CoHoanTien)
+            {
+                <p class="huy-refund-note">
+                    Tiền hoàn về tài khoản/thẻ đã thanh toán trong 3–5 ngày làm việc.
+                </p>
+            }
+        }
+    </section>
+
+    <!-- ===== Bảng chính sách ===== -->
+    <section class="huy-card">
+        <h2 class="huy-h2">Chính sách hoàn tiền</h2>
+        <table class="huy-table">
+            <thead>
+                <tr><th scope="col">Thời điểm hủy</th><th scope="col">Mức hoàn</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in BusBooking.Web.Services.ChinhSachHoanTien.BangMoc)
+                {
+                    <tr><td>@m.ThoiGian</td><td>@m.MucHoan</td></tr>
+                }
+                <tr><td>Đã qua giờ khởi hành</td><td>Không hỗ trợ hủy</td></tr>
+            </tbody>
+        </table>
+    </section>
+
+    <!-- ===== Hành động ===== -->
+    @if (!daHuy && hoan.ConHuyDuoc)
+    {
+        <form method="post" asp-controller="DatVe" asp-action="Huy" asp-route-maDatCho="@don.MaDatCho"
+              class="huy-form">
+            @Html.AntiForgeryToken()
+
+            <label class="huy-label" for="lyDo">Lý do hủy (không bắt buộc)</label>
+            <textarea id="lyDo" name="lyDo" class="huy-textarea" rows="3" maxlength="200"
+                      placeholder="Ví dụ: thay đổi lịch trình, bận việc đột xuất…"></textarea>
+
+            <div class="huy-actions">
+                <button type="submit" class="btn btn-primary">
+                    Xác nhận hủy@(daThanhToan && hoan.CoHoanTien ? $" · hoàn {hoan.SoTienHoan:N0}đ" : "")
+                </button>
+                <a class="btn btn-outline" href="/tai-khoan?tab=don-hang">Giữ đơn</a>
+            </div>
+        </form>
+    }
+    else
+    {
+        <div class="huy-actions">
+            <a class="btn btn-outline" href="/tai-khoan?tab=don-hang">Quay lại đơn hàng</a>
+        </div>
+    }
+</div>

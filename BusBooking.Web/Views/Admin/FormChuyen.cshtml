@@ -1,0 +1,296 @@
+@model ChuyenXeFormVm
+@{
+    Layout = "_AdminLayout";
+    var laSua = Model.MaChuyen is not null;
+    var khoa = laSua && ViewBag.CoVe == true;
+    var phuThu = (decimal)(ViewBag.PhuThuVip ?? 0m);
+
+    ViewData["Title"] = laSua ? "Sửa chuyến xe" : "Thêm chuyến xe";
+
+    var hintVip = phuThu > 0
+        ? $"Giá ghế thường. Ghế VIP cộng thêm {phuThu:0.##}% (cấu hình)."
+        : "Hiện phụ thu VIP = 0% — mọi ghế cùng giá.";
+}
+
+<div class="admin-top">
+    <h1>@(laSua ? $"Sửa chuyến #{Model.MaChuyen}" : "Thêm chuyến xe")</h1>
+    <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="Chuyen">← Danh sách</a>
+</div>
+
+<div style="max-width:720px;">
+    <div class="card">
+        <form method="post"
+              asp-controller="Admin"
+              asp-action="@(laSua ? "SuaChuyen" : "TaoChuyen")"
+              asp-route-id="@Model.MaChuyen">
+
+            @Html.AntiForgeryToken()
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-error" role="alert">
+                    @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                    {
+                        <div>@e.ErrorMessage</div>
+                    }
+                </div>
+            }
+
+            @if (khoa)
+            {
+                <div class="alert alert-warn" style="margin-bottom:16px;" role="status">
+                    Chuyến này đã có vé. Tuyến, xe, ngày và giờ khởi hành bị khóa để sơ đồ ghế
+                    không bị lệch. Chỉ sửa được giá vé, trạng thái và ghi chú.
+                </div>
+
+                <input type="hidden" name="MaTuyen" value="@Model.MaTuyen" />
+                <input type="hidden" name="MaXe" value="@Model.MaXe" />
+                <input type="hidden" name="NgayDi" value="@Model.NgayDi.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="GioKhoiHanh" value="@Model.GioKhoiHanh" />
+            }
+
+            <div class="form-stack">
+                <div class="field">
+                    <label for="MaTuyen">Tuyến xe</label>
+                    <select id="MaTuyen" name="MaTuyen" required disabled="@khoa">
+                        <option value="">— Chọn tuyến —</option>
+                        @foreach (var t in Model.DanhSachTuyen)
+                        {
+                            <option value="@t.MaTuyen"
+                                    data-gia="@((long)(t.GiaVeCoBan ?? 0))"
+                                    data-phut="@(t.ThoiGianPhut ?? 180)"
+                                    data-tinh-di="@t.BenDi?.TinhThanh"
+                                    data-tinh-den="@t.BenDen?.TinhThanh"
+                                    selected="@(t.MaTuyen == Model.MaTuyen)">
+                                @t.TenTuyen
+                                · @(t.ThoiGianPhut is { } p ? $"{p / 60}h{p % 60:00}" : "—")
+                                @(t.GiaVeCoBan is { } g ? $"· {g:N0}đ" : "")
+                            </option>
+                        }
+                    </select>
+                    <span class="hint">Chọn tuyến để tự điền giá và lọc xe cùng vùng.</span>
+                </div>
+
+                <div class="field">
+                    <label for="MaXe">Xe</label>
+                    <select id="MaXe" name="MaXe" required disabled="@khoa">
+                        <option value="">— Chọn xe —</option>
+                        @foreach (var x in Model.DanhSachXe)
+                        {
+                            <option value="@x.MaXe"
+                                    data-tinh="@x.NhaXe?.TinhThanh"
+                                    selected="@(x.MaXe == Model.MaXe)">
+                                @x.BienSo · @x.LoaiXe (@x.SoGhe ghế)
+                                @(x.NhaXe is null ? "" : $"· {x.NhaXe.TenNhaXe}")
+                            </option>
+                        }
+                    </select>
+                    <div id="canh-bao-xe" class="alert alert-warn" style="display:none; margin-top:8px;" role="status">
+                        Không có xe cùng vùng với tuyến này. Hãy thêm xe/nhà xe phù hợp ở mục “Xe”.
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="NgayDi">Ngày đi</label>
+                        <input type="text" id="NgayDi" name="NgayDi"
+                               value="@Model.NgayDi.ToString("yyyy-MM-dd")"
+                               placeholder="dd/mm/yyyy" required disabled="@khoa" />
+                    </div>
+                    <div class="field">
+                        <label for="GioKhoiHanh">Giờ khởi hành (24h)</label>
+                        <input type="text" id="GioKhoiHanh" name="GioKhoiHanh"
+                               value="@Model.GioKhoiHanh"
+                               placeholder="HH:mm" required disabled="@khoa" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label>Giờ đến dự kiến</label>
+                    <div id="gio-den" style="font-size:14px; font-weight:600; color:var(--ink-2);">—</div>
+                    <span class="hint">Tự tính từ thời gian di chuyển của tuyến.</span>
+                </div>
+
+                @if (!laSua)
+                {
+                    <div class="field">
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;
+                                      text-transform:none; font-size:13.5px; font-weight:600;
+                                      color:var(--ink-2); letter-spacing:0;">
+                            <input type="checkbox" id="LapHangNgay" name="LapHangNgay" value="true"
+                                   checked="@Model.LapHangNgay" />
+                            Tạo lặp hằng ngày
+                        </label>
+                    </div>
+
+                    <div class="field" id="khung-lap" style="display:none;">
+                        <label for="DenNgay">Đến ngày</label>
+                        <input type="text" id="DenNgay" name="DenNgay"
+                               value="@(Model.DenNgay?.ToString("yyyy-MM-dd"))"
+                               placeholder="dd/mm/yyyy" />
+                        <span class="hint">
+                            Tạo mỗi ngày từ ngày đi đến ngày này (tối đa 60 ngày).
+                            Ngày nào xe bận sẽ được bỏ qua và báo lại.
+                        </span>
+                    </div>
+                }
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="GiaVeCoBan">Giá vé cơ bản (đ)</label>
+                        <input type="number" id="GiaVeCoBan" name="GiaVeCoBan"
+                               value="@((long)Model.GiaVeCoBan)" min="10000" step="1000" required />
+                        <span class="hint">@hintVip</span>
+                    </div>
+                    <div class="field">
+                        <label for="TrangThai">Trạng thái</label>
+                        <select id="TrangThai" name="TrangThai">
+                            <option value="1" selected="@(Model.TrangThai == 1)">Mở bán</option>
+                            <option value="2" selected="@(Model.TrangThai == 2)">Đóng bán</option>
+                            @if (!khoa)
+                            {
+                                <option value="0" selected="@(Model.TrangThai == 0)">Hủy</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="GhiChu">Ghi chú</label>
+                    <input id="GhiChu" name="GhiChu" value="@Model.GhiChu" maxlength="200"
+                           placeholder="VD: xe giường nằm cao cấp, có wifi" />
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:22px;">
+                <button type="submit" class="btn btn-primary">
+                    @(laSua ? "Lưu thay đổi" : "Tạo chuyến")
+                </button>
+                <a class="btn btn-outline" asp-controller="Admin" asp-action="Chuyen">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const laSua = @(laSua ? "true" : "false");
+    const khoa = @(khoa ? "true" : "false");
+
+    const tuyen = document.getElementById('MaTuyen');
+    const xe = document.getElementById('MaXe');
+    const ngay = document.getElementById('NgayDi');
+    const gio = document.getElementById('GioKhoiHanh');
+    const gia = document.getElementById('GiaVeCoBan');
+    const gioDen = document.getElementById('gio-den');
+    const canhBaoXe = document.getElementById('canh-bao-xe');
+    const lap = document.getElementById('LapHangNgay');
+    const khungLap = document.getElementById('khung-lap');
+    const denNgay = document.getElementById('DenNgay');
+
+    let giaDaSua = laSua;
+
+    if (window.flatpickr) {
+        flatpickr('#NgayDi', {
+            dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y',
+            minDate: 'today', locale: 'vn', onChange: capNhatGioDen
+        });
+
+        flatpickr('#GioKhoiHanh', {
+            enableTime: true, noCalendar: true, dateFormat: 'H:i',
+            altInput: true, altFormat: 'H:i', time_24hr: true,
+            locale: 'vn', onChange: capNhatGioDen
+        });
+
+        if (denNgay) {
+            flatpickr('#DenNgay', {
+                dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y',
+                minDate: 'today', locale: 'vn'
+            });
+        }
+    }
+
+    if (gia) {
+        gia.addEventListener('input', function () { giaDaSua = true; });
+    }
+
+    function capNhatGioDen() {
+        if (!gioDen || !tuyen || !ngay || !gio) return;
+
+        const phut = Number(tuyen.selectedOptions[0]?.dataset.phut || 0);
+        const n = ngay.value;
+        const g = gio.value;
+
+        if (!n || !g || !phut) { gioDen.textContent = '—'; return; }
+
+        const d = new Date(n + 'T' + g + ':00');
+        if (isNaN(d.getTime())) { gioDen.textContent = '—'; return; }
+
+        d.setMinutes(d.getMinutes() + phut);
+
+        gioDen.textContent = d.toLocaleString('vi-VN', {
+            hour: '2-digit', minute: '2-digit',
+            day: '2-digit', month: '2-digit', year: 'numeric'
+        });
+    }
+
+    function dienGia() {
+        if (!tuyen || !gia || giaDaSua) return;
+
+        const g = tuyen.selectedOptions[0]?.dataset.gia;
+        if (g && Number(g) > 0) gia.value = g;
+    }
+
+    function locXe() {
+        if (!tuyen || !xe) return;
+
+        const opt = tuyen.selectedOptions[0];
+        const tinhDi = opt?.dataset.tinhDi || '';
+        const tinhDen = opt?.dataset.tinhDen || '';
+        let co = 0;
+
+        Array.from(xe.options).forEach(function (o) {
+            if (!o.value) return;
+
+            // Giữ nguyên xe đang chọn khi sửa chuyến
+            if (o.selected && laSua) { co++; return; }
+
+            const khop = (!tinhDi && !tinhDen) || !o.dataset.tinh
+                || o.dataset.tinh === tinhDi || o.dataset.tinh === tinhDen;
+
+            o.hidden = !khop;
+            o.disabled = !khop;
+            if (khop) co++;
+        });
+
+        if (canhBaoXe) canhBaoXe.style.display = co === 0 ? 'block' : 'none';
+
+        if (xe.selectedOptions[0]?.disabled) xe.value = '';
+    }
+
+    if (tuyen) {
+        tuyen.addEventListener('change', function () {
+            dienGia();
+            locXe();
+            capNhatGioDen();
+        });
+    }
+
+    if (ngay) ngay.addEventListener('change', capNhatGioDen);
+    if (gio) gio.addEventListener('change', capNhatGioDen);
+
+    if (lap && khungLap) {
+        lap.addEventListener('change', function () {
+            khungLap.style.display = lap.checked ? '' : 'none';
+        });
+        khungLap.style.display = lap.checked ? '' : 'none';
+    }
+
+    if (!khoa) {
+        locXe();
+    }
+    capNhatGioDen();
+})();
+</script>
+}

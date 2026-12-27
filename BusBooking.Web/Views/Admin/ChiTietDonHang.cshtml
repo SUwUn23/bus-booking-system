@@ -1,0 +1,240 @@
+@model DatCho
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Chi tiết đơn " + Model.MaCode;
+
+    var daKhoiHanh = Model.Chuyen.NgayDi.ToDateTime(Model.Chuyen.GioKhoiHanh) < MuiGio.Now;
+    var coTheHuy = (Model.TrangThai == 0 || Model.TrangThai == 1) && !daKhoiHanh;
+
+    var (nhanDon, cssDon) = Model.TrangThai switch
+    {
+        1 => ("Đã thanh toán", "badge-ok"),
+        2 => ("Đã hủy", "badge-danger"),
+        3 => ("Hết hạn", "badge-warn"),
+        _ => ("Chờ thanh toán", "badge-warn")
+    };
+}
+
+<div class="admin-top">
+    <h1>Đơn @Model.MaCode</h1>
+    <div style="display:flex; gap:8px; align-items:center;">
+        <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="DonHang">← Danh sách</a>
+    </div>
+</div>
+
+<div style="display:grid; grid-template-columns:1.2fr .8fr; gap:16px; align-items:start;">
+    <div>
+        <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                <div>
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em;">
+                        Mã đơn
+                    </div>
+                    <div class="mono" style="font-size:18px; font-weight:800;">@Model.MaCode</div>
+                    <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">
+                        Tạo lúc @Model.NgayTao.ToString("dd/MM/yyyy HH:mm")
+                    </div>
+                </div>
+                <div style="text-align:right;">
+                    <span class="badge @cssDon">@nhanDon</span>
+                    <div style="font-size:22px; font-weight:800; margin-top:8px;">
+                        @Model.TongTien.ToString("N0")&nbsp;đ
+                    </div>
+                    @if (Model.SoTienGiam > 0)
+                    {
+                        <div style="font-size:12px; color:var(--ok-strong); margin-top:4px;">
+                            Đã giảm @Model.SoTienGiam.ToString("N0")&nbsp;đ
+                            @(Model.MaGiamGiaNavigation is null ? "" : $"({Model.MaGiamGiaNavigation.MaCode})")
+                        </div>
+                    }
+                    <div style="font-size:12.5px; color:var(--muted); margin-top:6px;">
+                        Thanh toán: <b>@PhuongThucThanhToan.Nhan(Model.PhuongThucThanhToan)</b>
+                    </div>
+                </div>
+            </div>
+
+            @if (Model.PhuongThucThanhToan == PhuongThucThanhToan.TaiXe)
+            {
+                <div style="margin-top:14px; padding:12px 14px; border-radius:10px;
+                            background:@(Model.TrangThai == 4 ? "#fffbeb" : "#f8fafc");
+                            border:1px solid @(Model.TrangThai == 4 ? "#fcd34d" : "var(--line)");
+                            font-size:13px; color:@(Model.TrangThai == 4 ? "#92400e" : "var(--ink-2)");">
+                    @if (Model.TrangThai == 4)
+                    {
+                        <b>CHƯA THU TIỀN</b>
+                        <text> — nhân viên thu </text>
+                        <b>@Model.TongTien.ToString("N0")&nbsp;đ</b>
+                        <text> khi khách lên xe.</text>
+                    }
+                    else if (Model.NgayThuTien is not null)
+                    {
+                        <text>Đã thu <b>@Model.TongTien.ToString("N0")&nbsp;đ</b> lúc
+                        @Model.NgayThuTien.Value.ToString("HH:mm dd/MM/yyyy")</text>
+                        @if (!string.IsNullOrWhiteSpace(Model.NguoiThuTien))
+                        {
+                            <text> bởi <b>@Model.NguoiThuTien</b></text>
+                        }
+                    }
+                    else
+                    {
+                        <text>Đơn trả tiền tại xe nhưng chưa ghi nhận thu tiền.</text>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+            <h3 style="font-size:15px; margin:0 0 12px;">Hành khách</h3>
+            <table class="data" style="font-size:13.5px;">
+                <tr><td style="color:var(--muted); width:130px;">Họ tên</td><td><b>@Model.KhachHang.HoTen</b></td></tr>
+                <tr><td style="color:var(--muted);">Số điện thoại</td><td>@Model.KhachHang.SoDienThoai</td></tr>
+                <tr><td style="color:var(--muted);">Email</td><td>@(Model.KhachHang.Email ?? "—")</td></tr>
+            </table>
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+            <h3 style="font-size:15px; margin:0 0 12px;">Chuyến đi</h3>
+            <table class="data" style="font-size:13.5px;">
+                <tr><td style="color:var(--muted); width:130px;">Tuyến</td><td><b>@Model.Chuyen.Tuyen.TenTuyen</b></td></tr>
+                <tr>
+                    <td style="color:var(--muted);">Khởi hành</td>
+                    <td><b>@Model.Chuyen.GioKhoiHanh.ToString("HH:mm") · @Model.Chuyen.NgayDi.ToString("dd/MM/yyyy")</b></td>
+                </tr>
+                <tr><td style="color:var(--muted);">Xe</td><td>@Model.Chuyen.Xe.LoaiXe · @Model.Chuyen.Xe.BienSo</td></tr>
+                <tr>
+                    <td style="color:var(--muted);">Trạng thái chuyến</td>
+                    <td>@(daKhoiHanh ? "Đã khởi hành" : "Sắp khởi hành")</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3 style="font-size:15px; margin:0 0 12px;">Vé (@Model.DsVe.Count)</h3>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead>
+                        <tr>
+                            <th scope="col">Ghế</th>
+                            <th scope="col">Hành khách</th>
+                            <th scope="col" class="num">Giá vé</th>
+                            <th scope="col">Trạng thái</th>
+                            <th scope="col">Mã vé</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in Model.DsVe.OrderBy(x => x.Ghe.ViTri))
+                        {
+                            var (nhanVe, cssVe) = v.TrangThai switch
+                            {
+                                1 => ("Hợp lệ", "badge-ok"),
+                                2 => ("Đã dùng", "badge-navy"),
+                                3 => ("Đã hủy", "badge-danger"),
+                                _ => ("Chờ thanh toán", "badge-warn")
+                            };
+
+                            <tr>
+                                <td><b>@v.Ghe.SoGhe</b></td>
+                                <td>@(v.TenHanhKhach ?? "—")</td>
+                                <td class="num">@v.GiaVe.ToString("N0")&nbsp;đ</td>
+                                <td><span class="badge @cssVe">@nhanVe</span></td>
+                                <td class="mono" style="font-size:11px;">@v.MaVeDienTu.ToString("N")[..8]…</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div>
+        <div class="card" style="margin-bottom:16px;">
+            <h3 style="font-size:15px; margin:0 0 12px;">Giao dịch</h3>
+
+            @if (Model.DsThanhToan.Count == 0)
+            {
+                <p style="font-size:13px; color:var(--muted); margin:0;">Chưa có giao dịch.</p>
+            }
+            else
+            {
+                @foreach (var t in Model.DsThanhToan.OrderByDescending(x => x.MaThanhToan))
+                {
+                    var (nhanTT, cssTT) = t.TrangThai switch
+                    {
+                        1 => ("Đã thu", "badge-ok"),
+                        2 => ("Thất bại", "badge-danger"),
+                        3 => ("Đã hoàn tiền", "badge-navy"),
+                        _ => ("Chờ", "badge-warn")
+                    };
+
+                    <div style="border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px;">
+                        <div style="display:flex; justify-content:space-between; gap:8px;">
+                            <b>@t.SoTien.ToString("N0")&nbsp;đ</b>
+                            <span class="badge @cssTT">@nhanTT</span>
+                        </div>
+                        <div class="mono" style="font-size:11px; color:var(--muted); margin-top:4px; word-break:break-all;">
+                            @t.MaGiaoDich
+                        </div>
+                        <div style="font-size:12px; color:var(--muted); margin-top:6px;">
+                            Tạo: @t.ThoiGianTao.ToString("dd/MM/yyyy HH:mm")
+                            @if (t.ThoiGianTT is { } tt)
+                            {
+                                <br /><span>Thu: @tt.ToString("dd/MM/yyyy HH:mm")</span>
+                            }
+                        </div>
+
+                        @if (t.SoTienHoan is { } hoan)
+                        {
+                            <div style="margin-top:8px; background:var(--warn-tint); border:1px solid var(--warn-line-2);
+                                        border-radius:8px; padding:8px 10px; font-size:12.5px; color:var(--brand-strong-hover);">
+                                Hoàn: <b>@hoan.ToString("N0")&nbsp;đ</b>
+                                @if (t.ThoiGianHoan is { } th)
+                                {
+                                    <span> · @th.ToString("dd/MM/yyyy HH:mm")</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(t.MaPhanHoiHoan))
+                                {
+                                    <span> · mã @t.MaPhanHoiHoan</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+
+        @if (Model.TrangThai == 2)
+        {
+            <div class="card" style="margin-bottom:16px;">
+                <h3 style="font-size:15px; margin:0 0 10px;">Thông tin hủy</h3>
+                <div style="font-size:13px; line-height:1.8;">
+                    <div>Ngày hủy: <b>@(Model.NgayHuy?.ToString("dd/MM/yyyy HH:mm") ?? "—")</b></div>
+                    <div>Lý do: @(Model.LyDoHuy ?? "—")</div>
+                    <div>Số tiền hoàn: <b>@((Model.SoTienHoan ?? 0).ToString("N0")) đ</b></div>
+                </div>
+            </div>
+        }
+
+        @if (coTheHuy)
+        {
+            <div class="card">
+                <h3 style="font-size:15px; margin:0 0 10px;">Hủy đơn</h3>
+                <p style="font-size:12.5px; color:var(--muted); line-height:1.6;">
+                    Nhà xe hủy đơn → hoàn <b>100%</b> cho khách đã thanh toán.
+                </p>
+
+                <form method="post" asp-controller="Admin" asp-action="HuyDon"
+                      asp-route-id="@Model.MaDatCho"
+                      onsubmit="return confirm('Hủy đơn @Model.MaCode và hoàn 100%?');">
+                    @Html.AntiForgeryToken()
+                    <div class="field">
+                        <label for="lyDo">Lý do</label>
+                        <input id="lyDo" name="lyDo" value="Nhà xe hủy đơn" maxlength="200" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" style="margin-top:10px;">
+                        Hủy &amp; hoàn tiền
+                    </button>
+                </form>
+            </div>
+        }
+    </div>
+</div>

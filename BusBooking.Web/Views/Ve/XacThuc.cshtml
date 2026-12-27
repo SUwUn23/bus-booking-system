@@ -1,0 +1,176 @@
+@model XacThucVeVm
+@{
+    /* Nhân viên soát vé mở trang này sau khi dán ảnh QR: giữ nguyên khung "soát vé"
+       (không menu khách hàng) để họ quay lại quét tiếp trong một cú bấm. */
+    var laSoatVe = User.IsInRole("SoatVe");
+    Layout = laSoatVe ? "_SoatVeLayout" : "_Layout";
+
+    ViewData["Title"] = "Xác thực vé";
+    var raw = Context.Request.RouteValues["raw"]?.ToString() ?? "";
+    var sig = Context.Request.Query["sig"].ToString();
+    var loi = TempData["Loi"] as string;
+    var thongBao = TempData["ThongBao"] as string;
+
+    // Vé hợp lệ nhưng chưa thu tiền -> nền vàng để nhân viên không bỏ qua
+    // Vừa soát xong -> "ĐÃ SOÁT VÉ" xanh, KHÔNG phải màn đỏ "không hợp lệ"
+    var mauNen = Model.ChuaThuTien ? "#b45309"
+               : Model.HopLe ? "#0f9d58"
+               : "#dc2626";
+    var tieuDe = Model.ChuaThuTien ? "CHƯA THU TIỀN"
+               : Model.DaSoatXong ? "ĐÃ SOÁT VÉ"
+               : Model.HopLe ? "VÉ HỢP LỆ"
+               : "KHÔNG HỢP LỆ";
+}
+
+@if (laSoatVe)
+{
+    <div style="max-width:560px; margin:0 auto 12px;">
+        <a class="btn btn-outline btn-sm" asp-controller="SoatVe" asp-action="Index">
+            ← Quét vé khác
+        </a>
+    </div>
+}
+
+<div class="container-narrow" style="padding:@(laSoatVe ? "0" : "40px") 20px 40px;">
+
+    @* Khung soát vé đã tự hiển thị TempData ở đầu trang — hiển thị lại ở đây
+       sẽ thành hai banner trùng nhau. Chỉ tự vẽ khi dùng layout khách hàng. *@
+    @if (!laSoatVe)
+    {
+        @if (loi is not null)
+        {
+            <div class="alert alert-error" style="max-width:560px; margin:0 auto 16px;" role="alert">@loi</div>
+        }
+        @if (thongBao is not null)
+        {
+            <div class="alert alert-ok" style="max-width:560px; margin:0 auto 16px;" role="status">@thongBao</div>
+        }
+    }
+
+    <div class="card" style="padding:0; overflow:hidden; max-width:560px; margin:0 auto;">
+
+        <div style="background:@mauNen; padding:26px; color:var(--card); text-align:center;">
+            <img class="verify-mark" src="~/images/ui/@(Model.HopLe ? "check-white" : "cross-white").svg"
+                 alt="" />
+            <h1 style="font-size:20px; font-weight:800; margin:0;">@tieuDe</h1>
+            <div style="font-size:13.5px; opacity:.9; margin-top:4px;">@Model.ThongBao</div>
+        </div>
+
+        @if (Model.Ve is not null)
+        {
+            <div style="padding:22px 26px;">
+                <div style="text-align:center; margin-bottom:18px;">
+                    <div class="mono" style="font-size:12px; color:var(--muted);">MÃ ĐƠN</div>
+                    <div class="mono" style="font-size:17px; font-weight:700; color:var(--navy);">
+                        @Model.Ve.DatCho.MaCode
+                    </div>
+                </div>
+
+                <table style="width:100%; font-size:14px; border-collapse:collapse;">
+                    <tr>
+                        <td style="color:var(--muted); padding:7px 0; width:120px;">Hành khách</td>
+                        <td><b>@Model.TenKhachHang</b></td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--muted); padding:7px 0;">Tuyến</td>
+                        <td>@Model.DiemDi → @Model.DiemDen</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--muted); padding:7px 0;">Khởi hành</td>
+                        <td><b>@Model.Ve.Chuyen.GioKhoiHanh.ToString("HH:mm") ·
+                               @Model.Ve.Chuyen.NgayDi.ToString("dd/MM/yyyy")</b></td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--muted); padding:7px 0;">Ghế</td>
+                        <td><b style="color:var(--brand-strong); font-size:16px;">@Model.SoGhe</b></td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--muted); padding:7px 0;">Xe</td>
+                        <td>@Model.LoaiXe · @Model.BienSo</td>
+                    </tr>
+                </table>
+
+                @if (Model.DsVe.Count > 1)
+                {
+                    <div class="verify-seats">
+                        <div class="verify-seats-title">Chi tiết @Model.DsVe.Count vé trong đơn</div>
+                        <div class="verify-seat-list">
+                            @foreach (var v in Model.DsVe)
+                            {
+                                var (nhan, lop) = v.TrangThai switch
+                                {
+                                    1 => ("Chưa soát", "wait"),
+                                    2 => ("Đã soát", "done"),
+                                    3 => ("Đã hủy", "void"),
+                                    _ => ("Chưa trả tiền", "wait")
+                                };
+                                <span class="verify-seat @lop">
+                                    <b>@v.Ghe.SoGhe</b> · @nhan
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (Model.ChuaThuTien)
+                {
+                    <div class="collect-box">
+                        <div class="collect-label">Chưa thu tiền</div>
+                        <div class="collect-amount">@Model.SoTienCanThu.ToString("N0") đ</div>
+                        <div class="collect-hint">
+                            Thu đủ số tiền này rồi mới cho khách lên xe.
+                        </div>
+                    </div>
+                }
+
+                @if ((User.IsInRole("Admin") || User.IsInRole("SoatVe")) && Model.SoVeChuaSoat > 0)
+                {
+                    if (Model.ChuaThuTien)
+                    {
+                        <form method="post" asp-controller="Ve" asp-action="ThuTienTaiXe"
+                              asp-route-maVe="@Model.Ve.MaVe" style="margin-top:18px;"
+                              onsubmit="return confirm('Xác nhận ĐÃ THU @Model.SoTienCanThu.ToString("N0") đ tiền mặt?\n\nThao tác này ghi nhận doanh thu và cho khách lên xe.');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="raw" value="@raw" />
+                            <input type="hidden" name="sig" value="@sig" />
+                            <button type="submit" class="btn btn-dark btn-block">
+                                Đã thu tiền và cho lên xe
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form method="post" asp-controller="Ve" asp-action="SoatVe"
+                              asp-route-maVe="@Model.Ve.MaVe" style="margin-top:18px;">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="raw" value="@raw" />
+                            <input type="hidden" name="sig" value="@sig" />
+                            <button type="submit" class="btn btn-dark btn-block">
+                                Soát @Model.SoVeChuaSoat vé của đơn này
+                            </button>
+                        </form>
+                    }
+                }
+
+                @* Soát xong: mời nhân viên quét vé kế tiếp ngay, không phải cuộn lên *@
+                @if (Model.DaSoatXong && laSoatVe)
+                {
+                    <a class="btn btn-primary btn-block" style="margin-top:18px;"
+                       asp-controller="SoatVe" asp-action="Index">
+                        Quét vé tiếp →
+                    </a>
+                }
+            </div>
+        }
+        else
+        {
+            <div style="padding:26px; text-align:center; color:var(--muted); font-size:14px;">
+                Không đọc được thông tin vé từ mã QR này.
+            </div>
+        }
+    </div>
+
+    <p style="text-align:center; font-size:12.5px; color:var(--muted); margin-top:18px;">
+        Trang này được mở khi quét mã QR trên vé điện tử. Chữ ký HMAC đảm bảo mã không bị làm giả.
+    </p>
+</div>

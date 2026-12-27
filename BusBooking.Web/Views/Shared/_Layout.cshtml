@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] is null ? "BusBooking - Đặt vé xe khách liên tỉnh" : ViewData["Title"] + " · BusBooking")</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body>
+    <a class="skip-link" href="#main">Bỏ qua tới nội dung</a>
+    @{
+        var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+        var action = ViewContext.RouteData.Values["action"]?.ToString();
+
+        /* Tên tài khoản ở header phải dẫn về đúng khu của vai trò:
+           admin -> /admin, nhân viên soát vé -> /soat-ve, khách -> /tai-khoan.
+           Trước đây luôn trỏ /tai-khoan nên admin bấm vào bị đá sang trang đăng
+           nhập (admin không có MaKhachHang), rồi trang đăng nhập lại đẩy ngược
+           về /tai-khoan -> vòng lặp chuyển hướng. Logic nằm trong
+           ChuyenHuongHelper để có unit test. */
+        var vaiTroHienTai = User.IsInRole("Admin") ? "Admin"
+                          : User.IsInRole("SoatVe") ? "SoatVe" : "KhachHang";
+        var chipHref = ChuyenHuongHelper.KhuTaiKhoanTheoVaiTro(vaiTroHienTai);
+        var chipTitle = ChuyenHuongHelper.TieuDeTaiKhoanTheoVaiTro(vaiTroHienTai);
+    }
+    <header class="site-header @(controller == "Home" && action == "Index" ? "site-header--transparent" : "")">
+        <div class="container inner">
+            <a class="logo" asp-controller="Home" asp-action="Index">
+                <span class="mark"><img src="~/images/ui/bus-logo.svg" alt="" width="20" height="20" /></span> BusBooking
+            </a>
+
+            <nav class="main-nav" id="mainNav" aria-label="Điều hướng chính">
+                <a asp-controller="Home" asp-action="Index"
+                   class="@(controller == "Home" ? "active" : "")">Trang chủ</a>
+                <a asp-controller="ChuyenXe" asp-action="TimKiem"
+                   class="@(controller == "ChuyenXe" ? "active" : "")">Tìm chuyến</a>
+
+                @* Chỉ hiện trong drawer mobile: các hành động tài khoản *@
+                <div class="nav-mobile-extra">
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <a asp-controller="Admin" asp-action="Index">Quản trị</a>
+                        }
+                        else
+                        {
+                            <a asp-controller="DatVe" asp-action="TraCuu">Vé của tôi</a>
+                        }
+                        <a href="@chipHref">@chipTitle</a>
+                        <form asp-controller="TaiKhoan" asp-action="DangXuat" method="post">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-outline btn-sm" style="width:100%">Đăng xuất</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <a asp-controller="TaiKhoan" asp-action="DangNhap">Đăng nhập</a>
+                        <a class="btn btn-primary btn-sm" asp-controller="TaiKhoan" asp-action="DangKy">Đăng ký</a>
+                    }
+                </div>
+            </nav>
+
+            <div class="header-right">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    if (User.IsInRole("Admin"))
+                    {
+                        <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="Index">Quản trị</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-outline btn-sm" asp-controller="DatVe" asp-action="TraCuu">Vé của tôi</a>
+                    }
+
+                    <a class="user-chip" href="@chipHref" title="@chipTitle">
+                        @if (!string.IsNullOrWhiteSpace(User.FindFirst("AnhDaiDien")?.Value))
+                        {
+                            <span class="avatar"><img src="@User.FindFirst("AnhDaiDien")!.Value" alt="" /></span>
+                        }
+                        else
+                        {
+                            <span class="avatar">@(User.Identity.Name?.Substring(0, 1).ToUpper())</span>
+                        }
+                        @User.Identity.Name
+                    </a>
+
+                    <form asp-controller="TaiKhoan" asp-action="DangXuat" method="post" style="display:inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-ghost btn-sm">Đăng xuất</button>
+                    </form>
+                }
+                else
+                {
+                    @* Ở màn hẹp hai nút này bị ẩn (xem .header-guest trong site.css):
+                       logo + 2 nút + nút menu vượt 4px so với khung 390, và cả hai
+                       đã có sẵn trong menu trượt nên không mất đường vào. *@
+                    <a class="btn btn-ghost btn-sm header-guest" asp-controller="TaiKhoan" asp-action="DangNhap">Đăng nhập</a>
+                    <a class="btn btn-primary btn-sm header-guest" asp-controller="TaiKhoan" asp-action="DangKy">Đăng ký</a>
+                }
+            </div>
+
+            <button type="button" class="nav-toggle" id="navToggle"
+                    aria-expanded="false" aria-controls="mainNav" aria-label="Mở menu">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path class="nav-toggle-open" d="M4 7h16M4 12h16M4 17h16" />
+                    <path class="nav-toggle-close" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="cols">
+                <div class="foot-brand">
+                    <div class="logo" style="color:var(--card); margin-bottom:10px;">
+                        <span class="mark"><img src="~/images/ui/bus-logo.svg" alt="" width="20" height="20" /></span> BusBooking
+                    </div>
+                    <p>
+                        Hệ thống đặt vé xe khách liên tỉnh — chọn ghế trực quan, thanh toán trực tuyến,
+                        vé điện tử QR gửi ngay qua email.
+                    </p>
+                </div>
+
+                <div>
+                    <h4>Khám phá</h4>
+                    <a asp-controller="Home" asp-action="Index">Trang chủ</a>
+                    <a asp-controller="ChuyenXe" asp-action="TimKiem">Tìm chuyến xe</a>
+                    <a asp-controller="DatVe" asp-action="TraCuu">Tra cứu vé</a>
+                </div>
+
+                <div>
+                    <h4>Hỗ trợ</h4>
+                    @* Hotline/email lấy từ cấu hình "Support" — để trống thì ẩn hẳn,
+                       không hiện số giả như trước. *@
+                    @if (Support.Value.CoHotline)
+                    {
+                        <a href="tel:@Support.Value.HotlineTel">Hotline @Support.Value.Hotline</a>
+                    }
+                    @if (Support.Value.CoEmail)
+                    {
+                        <a href="mailto:@Support.Value.Email">@Support.Value.Email</a>
+                    }
+                    @if (Support.Value.CoGio)
+                    {
+                        <span class="foot-muted">@Support.Value.GioMoCua</span>
+                    }
+                    <a asp-controller="DatVe" asp-action="TraCuu">Tra cứu / huỷ vé</a>
+                </div>
+
+                <div>
+                    <h4>Thanh toán</h4>
+                    <div class="foot-pay">
+                        <span class="foot-pay-item">VNPay</span>
+                        <span class="foot-pay-item">Tiền mặt khi lên xe</span>
+                    </div>
+                    <span class="foot-muted">Vé điện tử QR gửi qua email</span>
+                </div>
+            </div>
+
+            <div class="bottom">
+                <span>© @MuiGio.Now.Year BusBooking. Tất cả các quyền được bảo lưu.</span>
+                @if (Support.Value.CoHotline)
+                {
+                    <a class="bottom-hotline" href="tel:@Support.Value.HotlineTel">Hotline @Support.Value.Hotline</a>
+                }
+            </div>
+        </div>
+    </footer>
+
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/datepicker.js" asp-append-version="true"></script>
+    <script src="~/js/locpicker.js" asp-append-version="true"></script>
+    <script src="~/js/carousel.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

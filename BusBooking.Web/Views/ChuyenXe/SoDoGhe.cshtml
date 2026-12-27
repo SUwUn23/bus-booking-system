@@ -1,0 +1,496 @@
+@model SoDoGheVm
+@{
+    ViewData["Title"] = "Chọn ghế · " + Model.TenTuyen;
+    var theoTang = Model.DanhSachGhe.GroupBy(g => g.Tang).OrderBy(x => x.Key).ToList();
+}
+
+<div class="container" style="padding-top:22px;">
+
+    <div style="display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--muted); margin-bottom:14px;">
+        <a asp-controller="Home" asp-action="Index">Trang chủ</a>
+        <span>/</span>
+        <a asp-controller="ChuyenXe" asp-action="TimKiem"
+           asp-route-maBenDi="0" asp-route-maBenDen="0">Tìm chuyến</a>
+        <span>/</span>
+        <span style="color:var(--ink-2);">Chọn ghế</span>
+    </div>
+
+    <div class="seat-page">
+
+        <!-- ================= CỘT TRÁI: SƠ ĐỒ GHẾ ================= -->
+        <div>
+            <div class="card" style="padding:16px 22px; margin-bottom:14px;">
+                @* Giờ khởi hành là thứ người mua vé xe quan tâm nhất, nhưng trước đây
+                   nó nằm lẫn trong dòng metadata 13,5px cùng ngày, loại xe và biển số.
+                   Tách ra thành khối riêng bên trái, cỡ display — cùng một động tác với
+                   thẻ chuyến ở trang kết quả. *@
+                <div class="seat-head">
+                    <div class="seat-head-when">
+                        <span class="seat-head-cap">Khởi hành</span>
+                        <b>@Model.GioKhoiHanh.ToString("HH:mm")</b>
+                        <span class="seat-head-date">@Model.NgayDi.ToString("dddd, dd/MM/yyyy")</span>
+                    </div>
+
+                    <div class="seat-head-what">
+                        <h1>@Model.TenTuyen</h1>
+                        <div class="seat-head-meta">@Model.LoaiXe · @Model.BienSo</div>
+                    </div>
+
+                    <div class="seat-head-free">
+                        <span class="seat-head-cap">Còn trống</span>
+                        <b id="so-ghe-trong">
+                            @Model.SoGheTrong<span>/@Model.DanhSachGhe.Count</span>
+                        </b>
+                    </div>
+                </div>
+            </div>
+
+            @{
+                /* Chú giải render ở caption của TỪNG tầng chứ không phải một lần ở
+                   cuối trang: với xe 2 tầng, chú giải cũ nằm dưới cả hai tầng nên
+                   người dùng phải cuộn qua toàn bộ ghế mới biết gạch chéo là gì. */
+                var chiGiai = new (string Css, string Ten)[]
+                {
+                    ("l-free", "Trống"),
+                    ("l-sel", "Đang chọn"),
+                    ("l-held", "Người khác giữ"),
+                    ("l-sold", "Đã bán")
+                };
+            }
+
+            @foreach (var tang in theoTang)
+            {
+                var hangGhe = tang.OrderBy(x => x.ViTri).Chunk(4).ToList();
+                <div class="coach-deck">
+                    <div class="coach-caption">
+                        <b>@(Model.SoTang > 1 ? $"Tầng {tang.Key}" : "Sơ đồ ghế")</b>
+                        <div class="legend">
+                            @foreach (var (css, ten) in chiGiai)
+                            {
+                                <span class="@css"><i></i>@ten</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="coach">
+                        @* Mũi xe: cho biết đầu xe ở đâu. Trước đây sơ đồ chỉ là lưới
+                           nút trơ, người dùng phải nhớ hướng từ trang danh sách chuyến. *@
+                        <div class="coach-front">
+                            <span class="sr-only">
+                                Đầu xe: tài xế và cửa lên nằm ở phía này, ngay trên hàng ghế số 1.
+                            </span>
+                            <div class="coach-driver" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+                                     stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                                    <circle cx="12" cy="12" r="7.6" />
+                                    <circle cx="12" cy="12" r="2.3" />
+                                    <path d="M12 4.4v5.3M12 14.3v5.3M4.4 12h5.3M14.3 12h5.3" />
+                                </svg>
+                                <b>Tài xế</b>
+                            </div>
+                            <div class="coach-glass" aria-hidden="true"><span>Đầu xe</span></div>
+                            <div class="coach-door" aria-hidden="true">Cửa<br />lên</div>
+                        </div>
+
+                        <div class="coach-body">
+                            <div class="seat-rows">
+                                @for (var i = 0; i < hangGhe.Count; i++)
+                                {
+                                    var hang = hangGhe[i];
+                                    <div class="seat-row">
+                                        <span class="row-num" aria-hidden="true">@(i + 1)</span>
+                                        @foreach (var g in hang.Take(2))
+                                        {
+                                            @await Html.PartialAsync("_Ghe", g)
+                                        }
+                                        <div class="aisle"></div>
+                                        @foreach (var g in hang.Skip(2))
+                                        {
+                                            @await Html.PartialAsync("_Ghe", g)
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- ================= CỘT PHẢI: ĐẶT VÉ ================= -->
+        <div class="summary-card">
+            <div class="card">
+                <h3 style="font-size:16px; margin-bottom:16px;">Thông tin đặt vé</h3>
+
+                @{
+                    var tenKhach = User.Identity?.Name ?? "";
+                    var sdtKhach = User.FindFirst("SoDienThoai")?.Value ?? "";
+                    var emailKhach = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "—";
+                    var daDangNhap = User.Identity?.IsAuthenticated == true && User.MaKhachHang() is not null;
+                }
+
+                @if (daDangNhap)
+                {
+                    <div class="account-box">
+                        <div class="avatar">@(tenKhach.Length > 0 ? tenKhach.Substring(0, 1).ToUpper() : "?")</div>
+                        <div style="min-width:0;">
+                            <div class="name">@tenKhach</div>
+                            <div class="sub">@sdtKhach</div>
+                            <div class="sub">@emailKhach</div>
+                        </div>
+                    </div>
+                    <p style="font-size:12px; color:var(--muted); margin:8px 0 0; line-height:1.6;">
+                        Vé mặc định in tên bạn. Đi cùng người khác thì sửa tên từng ghế ở dưới.
+                    </p>
+                }
+                else
+                {
+                    @* Khách vãng lai: xem được sơ đồ và giá, chỉ cần đăng nhập ở bước giữ chỗ. *@
+                    <div class="account-box">
+                        <div class="avatar" aria-hidden="true">?</div>
+                        <div style="min-width:0;">
+                            <div class="name">Khách vãng lai</div>
+                            <div class="sub">Chưa đăng nhập</div>
+                        </div>
+                    </div>
+                    <p style="font-size:12px; color:var(--muted); margin:8px 0 0; line-height:1.6;">
+                        Bạn xem được sơ đồ và giá ngay. Khi bấm
+                        <b>Giữ chỗ &amp; thanh toán</b>, hệ thống sẽ đưa bạn qua đăng nhập
+                        rồi <b>quay lại đúng chuyến này</b> với ghế đã chọn.
+                    </p>
+                }
+
+                <div style="border-top:1px dashed var(--line); margin:16px 0 12px;"></div>
+
+                <div style="font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px;">
+                    Ghế đã chọn
+                </div>
+                <div class="seat-chips" id="ds-ghe">
+                    <span style="color:var(--muted); font-size:13.5px;">Chưa chọn ghế nào</span>
+                </div>
+                @* Trạng thái chọn là thay đổi bằng mắt (class CSS) — trình đọc màn
+                   hình chỉ biết qua live region này. *@
+                <p class="sr-only" id="thong-bao-ghe" role="status" aria-live="polite"></p>
+
+                @* Tên/SĐT từng ghế — đặt 2–4 ghế cho gia đình là chuyện bình thường,
+                   nên vé không thể in tên chủ tài khoản cho mọi ghế. *@
+                <div class="hk-list" id="ds-hanh-khach"></div>
+
+                <div class="summary-row">
+                    <span>Số lượng</span>
+                    <span id="so-luong">0 ghế</span>
+                </div>
+                <div class="summary-row total">
+                    <span>Tạm tính</span>
+                    <b id="tong-tien">0 đ</b>
+                </div>
+
+                <div id="loi" class="alert alert-error" role="alert" aria-live="assertive"
+                     style="display:none; margin-top:14px;"></div>
+
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="btn-dat" disabled
+                        style="margin-top:14px;">
+                    Giữ chỗ &amp; thanh toán
+                </button>
+
+                <p style="font-size:12px; color:var(--muted); margin:12px 0 0; line-height:1.6;">
+                    Ghế được giữ trong <b>10 phút</b>. Quá thời gian này ghế sẽ tự động được nhả
+                    cho người khác.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+@section Scripts {
+<script>
+(function () {
+    const MA_CHUYEN = @Model.MaChuyen;
+    const TEN_MAC_DINH = @Html.Raw(Json.Serialize(tenKhach));
+    const SDT_MAC_DINH = @Html.Raw(Json.Serialize(sdtKhach));
+    const daChon = new Map();            // maGhe -> { ten, gia, tenHk, sdtHk }
+
+    /* Giữ chỗ thất bại (ghế vừa bị người khác mua) thì trang tải lại để lấy sơ đồ
+       mới — nhưng tên/SĐT khách vừa nhập chỉ nằm trong biến `daChon`, nên reload
+       xóa sạch mà không hỏi. Ghi tạm xuống sessionStorage để khôi phục sau reload. */
+    const KHOA_TAM = 'bb-giu-cho-' + MA_CHUYEN;
+
+    function luuTam() {
+        try {
+            sessionStorage.setItem(KHOA_TAM, JSON.stringify(
+                [...daChon.entries()].map(function (cap) {
+                    return { m: cap[0], t: cap[1].tenHk || '', s: cap[1].sdtHk || '' };
+                })));
+        } catch (e) { /* chế độ riêng tư chặn sessionStorage — bỏ qua, không chặn luồng */ }
+    }
+
+    function khoiPhucTam() {
+        let ds = null;
+        try {
+            const raw = sessionStorage.getItem(KHOA_TAM);
+            if (!raw) return;
+            sessionStorage.removeItem(KHOA_TAM);   // chỉ dùng một lần
+            ds = JSON.parse(raw);
+        } catch (e) { return; }
+        if (!Array.isArray(ds)) return;
+
+        let soKhoiPhuc = 0, soMat = 0;
+
+        ds.forEach(function (x) {
+            const btn = document.querySelector('.seat.free[data-ma-ghe="' + x.m + '"]');
+            if (!btn || daChon.has(Number(x.m))) { soMat++; return; }
+            daChon.set(Number(x.m), {
+                ten: btn.dataset.ten,
+                gia: Number(btn.dataset.gia),
+                tenHk: x.t || TEN_MAC_DINH,
+                sdtHk: x.s || SDT_MAC_DINH
+            });
+            btn.classList.add('selected');
+            btn.setAttribute('aria-pressed', 'true');
+            soKhoiPhuc++;
+        });
+
+        if (soKhoiPhuc > 0) {
+            veLaiTomTat();
+            hienLoi(soMat > 0
+                ? 'Đã chọn lại ' + soKhoiPhuc + ' ghế và giữ nguyên tên khách bạn vừa nhập. '
+                  + soMat + ' ghế không còn trống nên đã bỏ.'
+                : 'Đã chọn lại ' + soKhoiPhuc + ' ghế và giữ nguyên tên khách bạn vừa nhập.');
+        }
+    }
+
+    const elDsGhe   = document.getElementById('ds-ghe');
+    const elDsHk    = document.getElementById('ds-hanh-khach');
+    const elSoLuong = document.getElementById('so-luong');
+    const elTongTien = document.getElementById('tong-tien');
+    const elBtn     = document.getElementById('btn-dat');
+    const elLoi     = document.getElementById('loi');
+    const elTrong   = document.getElementById('so-ghe-trong');
+    const elThongBao = document.getElementById('thong-bao-ghe');
+
+    function tien(n) { return Number(n).toLocaleString('vi-VN') + ' đ'; }
+
+    function veLaiTomTat() {
+        const ds = [...daChon.values()];
+
+        if (ds.length === 0) {
+            elDsGhe.innerHTML = '<span style="color:var(--muted); font-size:13.5px;">Chưa chọn ghế nào</span>';
+        } else {
+            elDsGhe.innerHTML = ds
+                .map(x => '<span class="seat-chip">' + x.ten + '</span>')
+                .join('');
+        }
+
+        elSoLuong.textContent = ds.length + ' ghế';
+        elTongTien.textContent = tien(ds.reduce((s, x) => s + x.gia, 0));
+        elBtn.disabled = ds.length === 0;
+
+        /* Đọc lại toàn bộ lựa chọn cho trình đọc màn hình — mỗi lần đổi ghế là
+           một câu đầy đủ, không phải vài mảnh rời. */
+        if (elThongBao) {
+            elThongBao.textContent = ds.length === 0
+                ? 'Chưa chọn ghế nào.'
+                : 'Đã chọn ' + ds.length + ' ghế: ' + ds.map(x => x.ten).join(', ') +
+                  '. Tạm tính ' + tien(ds.reduce((s, x) => s + x.gia, 0)) + '.';
+        }
+
+        veHanhKhach();
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    /* Chỉ dựng lại danh sách khi bộ ghế thay đổi — dựng lại mỗi lần gõ sẽ cướp
+       focus khỏi ô đang nhập. */
+    let chuKyHk = null;
+
+    function veHanhKhach() {
+        const ds = [...daChon.entries()];
+        const chuKy = ds.map(c => c[0]).join(',');
+
+        if (chuKy === chuKyHk) return;
+        chuKyHk = chuKy;
+
+        if (ds.length === 0) { elDsHk.innerHTML = ''; return; }
+
+        elDsHk.innerHTML = ds.map(function (cap) {
+            const maGhe = cap[0], x = cap[1];
+            return '<div class="hk-row" data-ma-ghe="' + maGhe + '">' +
+                '<span class="hk-ghe">' + esc(x.ten) + '</span>' +
+                '<input class="hk-ten" type="text" maxlength="100" value="' + esc(x.tenHk) + '"' +
+                ' aria-label="Tên hành khách ghế ' + esc(x.ten) + '" placeholder="Tên hành khách" />' +
+                '<input class="hk-sdt" type="tel" inputmode="numeric" maxlength="15" value="' + esc(x.sdtHk) + '"' +
+                ' aria-label="Số điện thoại hành khách ghế ' + esc(x.ten) + '" placeholder="Số điện thoại" />' +
+                '</div>';
+        }).join('');
+
+        elDsHk.querySelectorAll('.hk-row').forEach(function (row) {
+            const maGhe = Number(row.dataset.maGhe);
+            const ten = row.querySelector('.hk-ten');
+            const sdt = row.querySelector('.hk-sdt');
+            ten.addEventListener('input', function () { daChon.get(maGhe).tenHk = ten.value; });
+            sdt.addEventListener('input', function () { daChon.get(maGhe).sdtHk = sdt.value; });
+        });
+    }
+
+    document.querySelectorAll('.seat.free').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const maGhe = Number(btn.dataset.maGhe);
+
+            if (daChon.has(maGhe)) {
+                daChon.delete(maGhe);
+                btn.classList.remove('selected');
+                btn.setAttribute('aria-pressed', 'false');
+            } else {
+                if (daChon.size >= 10) { hienLoi('Mỗi đơn tối đa 10 ghế.'); return; }
+                daChon.set(maGhe, {
+                    ten: btn.dataset.ten,
+                    gia: Number(btn.dataset.gia),
+                    tenHk: TEN_MAC_DINH,
+                    sdtHk: SDT_MAC_DINH
+                });
+                btn.classList.add('selected');
+                btn.setAttribute('aria-pressed', 'true');
+            }
+            anLoi();
+            veLaiTomTat();
+        });
+    });
+
+    // Sau khi listener đã gắn: khôi phục lựa chọn + tên khách của lần giữ chỗ lỗi trước
+    khoiPhucTam();
+
+    function hienLoi(msg) { elLoi.textContent = msg; elLoi.style.display = 'block'; }
+    function anLoi() { elLoi.style.display = 'none'; }
+
+    elBtn.addEventListener('click', async function () {
+        if (daChon.size === 0) return;
+
+        anLoi();
+        elBtn.disabled = true;
+        elBtn.textContent = 'Đang giữ chỗ...';
+
+        try {
+            const res = await fetch('/dat-ve/giu-cho', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken':
+                        document.querySelector('input[name="__RequestVerificationToken"]').value
+                },
+                body: JSON.stringify({
+                    maChuyen: MA_CHUYEN,
+                    danhSachMaGhe: [...daChon.keys()],
+                    hanhKhach: [...daChon.entries()].map(function (cap) {
+                        return {
+                            maGhe: cap[0],
+                            ten: (cap[1].tenHk || '').trim() || null,
+                            sdt: (cap[1].sdtHk || '').trim() || null
+                        };
+                    })
+                })
+            });
+
+            // Hết phiên đăng nhập -> đưa về trang đăng nhập, quay lại đúng chuyến này
+            /* Khách vãng lai bấm giữ chỗ -> phải đăng nhập.
+               Cookie auth KHÔNG trả 401 cho request chưa đăng nhập: nó trả 302 về
+               /dang-nhap, và fetch tự đi theo redirect nên res.status là 200 kèm
+               HTML trang đăng nhập. Phải bắt cả hai kiểu, nếu không res.json() ném
+               lỗi và khách nhận "Lỗi kết nối" thay vì được đưa đi đăng nhập.
+               Lưu ghế + tên khách trước khi đi để khoiPhucTam() chọn lại sau. */
+            if (res.status === 401 || res.redirected ||
+                (res.url && res.url.indexOf('/dang-nhap') >= 0)) {
+                luuTam();
+                location.href = '/dang-nhap?ReturnUrl=' +
+                    encodeURIComponent('/chuyen-xe/' + MA_CHUYEN + '/so-do-ghe');
+                return;
+            }
+
+            const data = await res.json();
+
+            if (!res.ok || !data.thanhCong) {
+                /* Lưu tên/SĐT khách TRƯỚC khi hẹn reload — nếu không, 2,2 giây sau
+                   trang tải lại và toàn bộ thông tin vừa nhập biến mất. */
+                luuTam();
+                hienLoi((data.thongBao || 'Không giữ được ghế. Vui lòng thử lại.')
+                    + ' Sơ đồ sẽ tự tải lại — tên khách bạn đã nhập được giữ nguyên.');
+                elBtn.disabled = false;
+                elBtn.textContent = 'Giữ chỗ & thanh toán';
+                // Ghế vừa bị người khác mua -> tải lại sơ đồ sau 2 giây
+                setTimeout(() => location.reload(), 2200);
+                return;
+            }
+
+            location.href = '/dat-ve/thanh-toan/' + data.maDatCho;
+
+        } catch (e) {
+            hienLoi('Lỗi kết nối. Vui lòng thử lại.');
+            elBtn.disabled = false;
+            elBtn.textContent = 'Giữ chỗ & thanh toán';
+        }
+    });
+
+    /* Đồng bộ sơ đồ với server: cập nhật ghế người khác vừa giữ/mua, và bỏ
+       chọn nếu ghế mình đang chọn bị lấy mất. Mục đích: khách thấy đúng thực
+       tế TRƯỚC khi bấm, thay vì chọn xong mới biết ghế đã bị đặt. */
+    async function dongBoSoDo() {
+        try {
+            const res = await fetch('/chuyen-xe/' + MA_CHUYEN + '/so-do-ghe/json');
+            if (!res.ok) return;
+            const data = await res.json();
+
+            elTrong.innerHTML = data.soGheTrong +
+                '<span style="font-size:13px; color:var(--muted); font-weight:600;">/' +
+                @Model.DanhSachGhe.Count + '</span>';
+
+            data.ghe.forEach(function (g) {
+                const btn = document.querySelector('.seat[data-ma-ghe="' + g.maGhe + '"]');
+                if (!btn) return;
+
+                if (g.trangThai === 0) {
+                    // Ghế được nhả (hết hạn giữ) -> trả lại trạng thái trống
+                    if (btn.classList.contains('held') || btn.classList.contains('sold')) {
+                        btn.className = 'seat free';
+                        btn.disabled = false;
+                        btn.setAttribute('aria-pressed', 'false');
+                        btn.setAttribute('aria-label',
+                            'Ghế ' + btn.dataset.ten + ', còn trống, ' + tien(btn.dataset.gia));
+                    }
+                    return;
+                }
+
+                if (daChon.has(g.maGhe)) {
+                    // Đang chọn mà bị người khác lấy -> bỏ chọn ngay, báo khách
+                    daChon.delete(g.maGhe);
+                    btn.classList.remove('selected');
+                    btn.setAttribute('aria-pressed', 'false');
+                    veLaiTomTat();
+                    hienLoi('Ghế ' + g.soGhe + ' vừa được người khác đặt nên đã bỏ khỏi lựa chọn của bạn.');
+                }
+                btn.className = 'seat ' + (g.trangThai === 2 ? 'sold' : 'held');
+                btn.disabled = true;
+                btn.setAttribute('aria-pressed', 'false');
+                btn.setAttribute('aria-label',
+                    'Ghế ' + btn.dataset.ten + ', ' +
+                    (g.trangThai === 2 ? 'đã bán' : 'người khác đang giữ'));
+            });
+        } catch (e) { /* im lặng, lần sau thử lại */ }
+    }
+
+    setInterval(function () {
+        if (!document.hidden) dongBoSoDo();
+    }, 10000);
+
+    /* Tab bị ẩn thì trình duyệt giới hạn timer -> đồng bộ lại ngay khi
+       khách quay về tab, tránh hiển thị dữ liệu cũ. */
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) dongBoSoDo();
+    });
+})();
+</script>
+}

@@ -1,0 +1,475 @@
+@using BusBooking.Web.Services
+@model DatCho
+@{
+    ViewData["Title"] = "Xác nhận & thanh toán";
+    var ve = Model.DsVe.OrderBy(v => v.Ghe.ViTri).ToList();
+    var conLai = Model.HetHanThanhToan.HasValue
+        ? Math.Max(0, (int)(Model.HetHanThanhToan.Value - MuiGio.Now).TotalSeconds)
+        : 0;
+
+    /* Hết hạn giữ chỗ: ẩn cả hai lựa chọn thanh toán và mời đặt lại.
+       Máy chủ cũng chặn (BookingService.ChonThuTaiXeAsync) nên đây chỉ là lớp
+       hiển thị — không thay thế kiểm tra phía máy chủ. */
+    var hetHan = conLai <= 0;
+
+    var gross = Model.TongTien + Model.SoTienGiam;
+    var dsMa = ViewBag.MaKhaDung as IReadOnlyList<PhieuGiamGia> ?? Array.Empty<PhieuGiamGia>();
+}
+
+<div class="container" style="padding:24px 20px 40px;">
+
+    <div style="display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--muted); margin-bottom:16px;">
+        <a asp-controller="Home" asp-action="Index">Trang chủ</a>
+        <span>/</span>
+        <span style="color:var(--ink-2);">Xác nhận đặt vé</span>
+    </div>
+
+    @* Trang không có tiêu đề nhìn thấy (đã có breadcrumb), nhưng vẫn cần một
+       heading gốc để screen reader biết đang ở trang nào và để cấp bậc h2 bên
+       dưới không bị nhảy cóc. *@
+    <h1 class="sr-only">Xác nhận đặt vé và thanh toán</h1>
+
+    @if (TempData["Loi"] is string loi)
+    {
+        <div class="alert alert-error" role="alert">@loi</div>
+    }
+
+    <div class="checkout-grid">
+
+        <!-- ============ THÔNG TIN ĐƠN ============ -->
+        <div>
+            <div class="card" style="margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <div>
+                        <div style="font-size:12px; color:var(--muted); letter-spacing:.05em; text-transform:uppercase;">
+                            Mã đơn
+                        </div>
+                        <div class="mono" style="font-size:18px; font-weight:700; color:var(--navy);">
+                            @Model.MaCode
+                        </div>
+                    </div>
+                    <span class="badge badge-warn">Chờ thanh toán</span>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px;">
+                <h2 style="font-size:15px; margin-bottom:14px;">Chuyến xe</h2>
+
+                <div style="display:grid; grid-template-columns:1fr auto; gap:16px; align-items:center;">
+                    <div>
+                        <div style="font-size:16px; font-weight:700; color:var(--navy);">
+                            @Model.Chuyen.Tuyen.BenDi.TenBen → @Model.Chuyen.Tuyen.BenDen.TenBen
+                        </div>
+                        <div style="font-size:13.5px; color:var(--muted); margin-top:3px;">
+                            @Model.Chuyen.Tuyen.TenTuyen
+                        </div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:20px; font-weight:800; color:var(--navy);">
+                            @Model.Chuyen.GioKhoiHanh.ToString("HH:mm")
+                        </div>
+                        <div style="font-size:13px; color:var(--muted);">
+                            @Model.Chuyen.NgayDi.ToString("dd/MM/yyyy")
+                        </div>
+                    </div>
+                </div>
+
+                <div style="border-top:1px dashed var(--line); margin:14px 0;"></div>
+
+                <div style="display:flex; gap:24px; flex-wrap:wrap; font-size:13.5px; color:var(--ink-2);">
+                    <div>Xe: <b>@Model.Chuyen.Xe.LoaiXe</b></div>
+                    <div>Biển số: <b>@Model.Chuyen.Xe.BienSo</b></div>
+                    <div>Ghế: <b>@string.Join(", ", ve.Select(v => v.Ghe.SoGhe))</b></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 style="font-size:15px; margin-bottom:14px;">Hành khách</h2>
+
+                <table class="data" style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th scope="col">Ghế</th>
+                            <th scope="col">Họ tên</th>
+                            <th scope="col">Số điện thoại</th>
+                            <th scope="col" class="num">Giá vé</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in ve)
+                        {
+                            <tr>
+                                <td><b>@v.Ghe.SoGhe</b></td>
+                                <td>@v.TenHanhKhach</td>
+                                <td>@v.SdtHanhKhach</td>
+                                <td class="num">@v.GiaVe.ToString("N0") đ</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <p style="font-size:12.5px; color:var(--muted); margin:14px 0 0;">
+                    Email nhận vé: <b>@(Model.KhachHang.Email ?? "—")</b>
+                </p>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+                <h2 style="font-size:15px; margin-bottom:12px;">Phiếu giảm giá</h2>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <input id="ma-giam-gia" aria-label="Mã giảm giá" value="@Model.MaGiamGiaNavigation?.MaCode"
+                           placeholder="Nhập mã giảm giá"
+                           style="flex:1; min-width:170px; border:1.5px solid var(--line);
+                                  border-radius:9px; padding:10px 12px; font-family:inherit;
+                                  font-size:14px; text-transform:uppercase;" />
+
+                    <button type="button" id="btn-ap-dung" class="btn btn-primary">Áp dụng</button>
+
+                    <button type="button" id="btn-bo-ma" class="btn btn-ghost"
+                            style="display:@(Model.SoTienGiam > 0 ? "inline-flex" : "none");">
+                        Bỏ mã
+                    </button>
+                </div>
+
+                <div id="thong-bao-ma" style="font-size:12.5px; margin-top:8px; color:var(--muted);">
+                    @if (Model.SoTienGiam > 0)
+                    {
+                        <span style="color:var(--ok-strong);">
+                            Đã áp dụng @Model.MaGiamGiaNavigation?.MaCode — giảm @Model.SoTienGiam.ToString("N0")đ.
+                        </span>
+                    }
+                </div>
+
+                @if (dsMa.Count > 0)
+                {
+                    <div style="font-size:12px; color:var(--muted); margin-top:12px;">Mã bạn có thể dùng:</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                        @foreach (var m in dsMa)
+                        {
+                            <button type="button" class="voucher-chip" data-code="@m.MaCode"
+                                    title="@m.Ten — @m.MoTa">
+                                <b>@m.MaCode</b>
+                                <span>@DiemThuongService.MoTaGiaTri(m)</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- ============ THANH TOÁN ============ -->
+        <div class="checkout-side">
+            <div class="card">
+                <h2 style="font-size:15px; margin-bottom:12px;">Thanh toán</h2>
+
+                @if (hetHan)
+                {
+                    <div style="background:var(--danger-soft); border:1px solid var(--danger-line); border-radius:10px;
+                                padding:12px 14px; margin-bottom:16px;">
+                        <div style="font-size:12.5px; color:var(--danger); font-weight:600;">Thời gian giữ ghế</div>
+                        <div id="dem-nguoc" style="font-size:24px; font-weight:800; color:var(--danger); font-variant-numeric:tabular-nums;">
+                            00:00
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div id="hop-dem-nguoc" style="background:var(--warn-soft); border:1px solid var(--warn-line); border-radius:10px;
+                                padding:12px 14px; margin-bottom:16px;">
+                        <div id="nhan-dem-nguoc" style="font-size:12.5px; color:var(--warn); font-weight:600;">Thời gian giữ ghế còn lại</div>
+                        <div id="dem-nguoc" style="font-size:24px; font-weight:800; color:var(--warn); font-variant-numeric:tabular-nums;">
+                            --:--
+                        </div>
+                    </div>
+                }
+
+                <div class="summary-row">
+                    <span>@ve.Count vé × @Model.Chuyen.GiaVeCoBan.ToString("N0") đ</span>
+                    <span id="tam-tinh">@gross.ToString("N0") đ</span>
+                </div>
+                <div class="summary-row">
+                    <span>Phí dịch vụ</span>
+                    <span>Miễn phí</span>
+                </div>
+                <div class="summary-row" id="dong-giam"
+                     style="display:@(Model.SoTienGiam > 0 ? "flex" : "none"); color:var(--ok-strong);">
+                    <span>Giảm giá <small id="ma-da-ap">@Model.MaGiamGiaNavigation?.MaCode</small></span>
+                    <span id="so-tien-giam">-@Model.SoTienGiam.ToString("N0") đ</span>
+                </div>
+                <div class="summary-row total">
+                    <span>Tổng cộng</span>
+                    <b id="tong-cong">@Model.TongTien.ToString("N0") đ</b>
+                </div>
+
+                @{
+                    var duocTraTaiXe = ViewBag.DuocTraTaiXe is true;
+                    var lyDoKhong = ViewBag.LyDoKhongTraTaiXe as string;
+                }
+
+                @if (hetHan)
+                {
+                    <div class="alert alert-error" style="margin-top:16px;" role="alert">
+                        <b>Thời gian giữ chỗ đã hết.</b> Vui lòng tìm chuyến và đặt lại.
+                    </div>
+
+                    <a class="btn btn-primary btn-block" asp-controller="ChuyenXe" asp-action="TimKiem"
+                       asp-route-maBenDi="@Model.Chuyen.Tuyen.MaBenDi"
+                       asp-route-maBenDen="@Model.Chuyen.Tuyen.MaBenDen"
+                       asp-route-ngayDi="@Model.Chuyen.NgayDi.ToString("yyyy-MM-dd")">
+                        Tìm chuyến khác
+                    </a>
+                }
+                else
+                {
+                    <form method="post" asp-controller="Payment" asp-action="TaoUrl" style="margin-top:16px;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="maDatCho" value="@Model.MaDatCho" />
+                        <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-thanh-toan">
+                            Thanh toán ngay
+                        </button>
+                    </form>
+
+                    @* Trấn an ngay chỗ tiền rời khỏi tài khoản: chính sách huỷ + kênh nhận vé *@
+                    <ul class="pay-reassure">
+                        <li>Huỷ đơn trước giờ khởi hành được hoàn theo chính sách — mức hoàn hiện rõ ở trang huỷ vé.</li>
+                        <li>Vé điện tử kèm mã QR gửi tới email ngay khi thanh toán xong.</li>
+                        <li>Chưa chắc? Cứ giữ đơn rồi quay lại thanh toán trong thời gian giữ ghế.</li>
+                    </ul>
+
+                    @if (duocTraTaiXe)
+                    {
+                        <div id="khoi-tra-tai-xe">
+                            <div class="pay-or"><span>hoặc</span></div>
+
+                            <form method="post" asp-controller="DatVe" asp-action="TraTaiXe"
+                                  asp-route-maDatCho="@Model.MaDatCho"
+                                  onsubmit="return confirm('Chuyển sang trả tiền mặt khi lên xe?\n\nGhế sẽ được giữ đến giờ khởi hành. Bạn cần trả đủ @Model.TongTien.ToString("N0") đ cho nhân viên trước khi lên xe.');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-outline btn-block" id="btn-tra-tai-xe">
+                                    Thanh toán khi lên xe
+                                </button>
+                            </form>
+
+                            <div class="pay-note">
+                                <div class="pay-note-title">Thanh toán khi lên xe</div>
+                                <p>
+                                    Chọn hình thức này để giữ ghế đến giờ khởi hành mà không cần
+                                    thanh toán trực tuyến trong 10 phút.
+                                </p>
+                                <p>
+                                    Bạn cần có mặt trước giờ khởi hành để thanh toán tiền mặt cho
+                                    nhân viên. Nếu không đến, hệ thống sẽ ghi nhận lượt không đến
+                                    theo chính sách.
+                                </p>
+                                <ul>
+                                    <li>Tối đa 4 ghế/đơn, 2 đơn trả tại xe cùng lúc.</li>
+                                    <li>Từ 2 lần không đến, tài khoản chỉ còn thanh toán trực tuyến.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    }
+                    else if (lyDoKhong is not null)
+                    {
+                        <p class="pay-note pay-note--muted">@lyDoKhong</p>
+                    }
+
+                    @* Đồng hồ về 0 khi trang đang mở: JS hiện khối này và khoá cả hai nút *@
+                    <div id="khoi-het-han" hidden>
+                        <div class="alert alert-error" style="margin-top:12px;" role="alert">
+                            <b>Thời gian giữ chỗ đã hết.</b> Vui lòng tìm chuyến và đặt lại.
+                        </div>
+                        <a class="btn btn-primary btn-block" asp-controller="ChuyenXe" asp-action="TimKiem">
+                            Tìm chuyến khác
+                        </a>
+                    </div>
+
+                    @* Hủy đơn KHÔNG được huỷ ngay tại đây: trước kia form này POST
+                       thẳng vào DatVe/Huy nên một cú bấm là mất đơn + hoàn tiền,
+                       không xác nhận, lại nằm sát nút thanh toán. Giờ chỉ là link
+                       sang trang xác nhận (GET /dat-ve/huy/{id}) — cùng luồng với
+                       trang tài khoản, có bảng phí và nút "Giữ đơn". *@
+                    <a class="btn btn-ghost btn-block btn-sm btn-huy-don"
+                       asp-controller="DatVe" asp-action="Huy"
+                       asp-route-maDatCho="@Model.MaDatCho">
+                        Hủy đơn
+                    </a>
+
+                    <p style="font-size:12px; color:var(--muted); margin:14px 0 0; line-height:1.65;">
+                        Thanh toán qua cổng VNPay. Vé điện tử kèm mã QR sẽ được gửi tới email
+                        ngay sau khi giao dịch thành công.
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    let conLai = @conLai;
+    const el = document.getElementById('dem-nguoc');
+    if (!el) return;
+
+    const btnOnline = document.getElementById('btn-thanh-toan');
+    const btnTaiXe = document.getElementById('btn-tra-tai-xe');
+    const khoiHetHan = document.getElementById('khoi-het-han');
+
+    /* Hết giờ: khoá CẢ HAI lựa chọn thanh toán và mời đặt lại.
+       Trước đây chỉ khoá nút VNPay nên "Thanh toán khi lên xe" vẫn bấm được
+       lúc đồng hồ đã về 00:00. */
+    function hetGio() {
+        el.textContent = '00:00';
+        el.style.color = 'var(--danger)';
+
+        /* Khung đồng hồ đổi sang màu cảnh báo và bỏ chữ "còn lại" để khớp với
+           trạng thái mà máy chủ render khi tải lại trang. */
+        const hop = document.getElementById('hop-dem-nguoc');
+        const nhan = document.getElementById('nhan-dem-nguoc');
+        if (hop) {
+            hop.style.background = 'var(--danger-soft)';
+            hop.style.borderColor = '#f7c9c6';
+        }
+        if (nhan) {
+            nhan.textContent = 'Thời gian giữ ghế';
+            nhan.style.color = 'var(--danger)';
+        }
+
+        [btnOnline, btnTaiXe].forEach(function (b) {
+            if (!b) return;
+            b.disabled = true;
+            b.textContent = 'Đã hết thời gian giữ chỗ';
+        });
+
+        /* Ẩn cả khối mô tả trả tại xe: nút đã khoá thì lời mời chọn hình thức
+           này không còn đúng nữa. */
+        const khoiTraTaiXe = document.getElementById('khoi-tra-tai-xe');
+        if (khoiTraTaiXe) khoiTraTaiXe.hidden = true;
+
+        if (khoiHetHan) khoiHetHan.hidden = false;
+    }
+
+    function ve() {
+        if (conLai <= 0) { hetGio(); return false; }
+
+        const m = Math.floor(conLai / 60);
+        const s = conLai % 60;
+        el.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+        return true;
+    }
+
+    // Trang đã render sẵn ở trạng thái hết hạn thì không cần đếm ngược
+    if (!ve()) return;
+
+    const id = setInterval(function () {
+        conLai--;
+        if (!ve()) clearInterval(id);
+    }, 1000);
+})();
+
+/* ---------------- Mã giảm giá ---------------- */
+(function () {
+    const maDatCho = @Model.MaDatCho;
+    const tamTinh = @((long)gross);
+
+    const input = document.getElementById('ma-giam-gia');
+    const btnAp = document.getElementById('btn-ap-dung');
+    const btnBo = document.getElementById('btn-bo-ma');
+    const thongBao = document.getElementById('thong-bao-ma');
+    const dongGiam = document.getElementById('dong-giam');
+    const soGiam = document.getElementById('so-tien-giam');
+    const tongCong = document.getElementById('tong-cong');
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+
+    const fmt = n => Number(n).toLocaleString('vi-VN') + ' đ';
+
+    function thongBaoLoi(msg) {
+        thongBao.textContent = msg;
+        thongBao.style.color = 'var(--danger)';
+    }
+
+    function capNhat(d) {
+        thongBao.textContent = d.thongBao || '';
+        thongBao.style.color = d.ok ? 'var(--ok-strong)' : 'var(--danger)';
+
+        if (!d.ok) return;
+
+        if (d.soTienGiam > 0) {
+            dongGiam.style.display = 'flex';
+            soGiam.textContent = '-' + fmt(d.soTienGiam);
+            document.getElementById('ma-da-ap').textContent = d.maCode || (input.value || '').toUpperCase();
+            btnBo.style.display = 'inline-flex';
+        } else {
+            dongGiam.style.display = 'none';
+            btnBo.style.display = 'none';
+        }
+
+        tongCong.textContent = fmt(d.tongSauGiam);
+    }
+
+    async function goi(url, body, coJson) {
+        const headers = { 'RequestVerificationToken': token };
+        if (coJson) headers['Content-Type'] = 'application/json';
+
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: headers,
+            body: coJson ? JSON.stringify(body) : null
+        });
+
+        return await res.json();
+    }
+
+    async function apDung() {
+        const ma = (input.value || '').trim();
+        if (!ma) { thongBaoLoi('Vui lòng nhập mã giảm giá.'); return; }
+
+        btnAp.disabled = true;
+        btnAp.textContent = 'Đang áp dụng...';
+
+        try {
+            const d = await goi('/dat-ve/thanh-toan/' + maDatCho + '/ap-dung-ma',
+                                { maCode: ma }, true);
+            capNhat(d);
+        } catch {
+            thongBaoLoi('Lỗi kết nối. Vui lòng thử lại.');
+        } finally {
+            btnAp.disabled = false;
+            btnAp.textContent = 'Áp dụng';
+        }
+    }
+
+    async function boMa() {
+        try {
+            const d = await goi('/dat-ve/thanh-toan/' + maDatCho + '/bo-ma', null, false);
+            if (d.ok) {
+                input.value = '';
+                dongGiam.style.display = 'none';
+                btnBo.style.display = 'none';
+                tongCong.textContent = fmt(tamTinh);
+                thongBao.textContent = d.thongBao;
+                thongBao.style.color = 'var(--ok-strong)';
+            } else {
+                thongBaoLoi(d.thongBao);
+            }
+        } catch {
+            thongBaoLoi('Lỗi kết nối. Vui lòng thử lại.');
+        }
+    }
+
+    btnAp?.addEventListener('click', apDung);
+    btnBo?.addEventListener('click', boMa);
+
+    input?.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); apDung(); }
+    });
+
+    document.querySelectorAll('.voucher-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+            input.value = chip.dataset.code;
+            apDung();
+        });
+    });
+})();
+</script>
+}

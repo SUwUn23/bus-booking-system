@@ -1,0 +1,335 @@
+@{
+    Layout = "_SoatVeLayout";
+    ViewData["Title"] = "Soát vé";
+
+    var choThu = ViewBag.ChoThu as IReadOnlyList<DonChoThuDto> ?? Array.Empty<DonChoThuDto>();
+    var vuaSoat = ViewBag.VuaSoat as IReadOnlyList<VeVuaSoatDto> ?? Array.Empty<VeVuaSoatDto>();
+    var daThuHomNay = (decimal)(ViewBag.DaThuHomNay ?? 0m);
+    var soVeDaSoat = (int)(ViewBag.SoVeDaSoat ?? 0);
+}
+
+<div class="scan-hero">
+    <div class="scan-hero-text">
+        <span class="scan-hero-tag">Quầy soát vé</span>
+        <h1>Dán ảnh mã QR để soát vé</h1>
+        <p>
+            Không cần máy quét cầm tay. Chụp màn hình vé của khách rồi dán vào ô bên dưới —
+            hệ thống tự đọc mã và mở hồ sơ vé kèm nút soát / thu tiền.
+        </p>
+    </div>
+    <div class="scan-hero-kpis">
+        <div>
+            <span>Đã soát hôm nay</span>
+            <b>@soVeDaSoat</b>
+        </div>
+        <div>
+            <span>Tiền mặt bạn thu</span>
+            <b>@daThuHomNay.ToString("N0")<i>đ</i></b>
+        </div>
+        <div>
+            <span>Còn phải thu</span>
+            <b>@choThu.Count</b>
+        </div>
+    </div>
+</div>
+
+<div id="loi-anh" class="alert alert-error" hidden role="alert"></div>
+
+<form id="form-anh" method="post" asp-controller="SoatVe" asp-action="QuetAnh"
+      enctype="multipart/form-data" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <input id="o-anh" type="file" name="anh" accept="image/*" hidden />
+
+    <div class="scan-drop" id="vung-tha" tabindex="0" role="button"
+         aria-label="Dán, kéo thả hoặc chọn ảnh chứa mã QR">
+
+        <div class="scan-drop-main">
+            <svg class="scan-drop-icon" viewBox="0 0 48 48" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+                <rect x="30" y="6" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+                <rect x="6" y="30" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+                <rect x="10" y="10" width="4" height="4" fill="currentColor"/>
+                <rect x="34" y="10" width="4" height="4" fill="currentColor"/>
+                <rect x="10" y="34" width="4" height="4" fill="currentColor"/>
+                <path d="M24 6v6M24 18v4M30 24h6M40 24h2M24 26v6M24 36v6M30 40h4M38 36h4M36 30h4"
+                      stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+
+            <div class="scan-drop-title">Dán ảnh mã QR <kbd>Ctrl</kbd> + <kbd>V</kbd></div>
+            <div class="scan-drop-sub">
+                hoặc <u>kéo–thả ảnh</u> vào đây, hoặc <u>bấm để chọn tệp</u>
+            </div>
+            <div class="scan-drop-note">PNG · JPG · WEBP — tối đa 10 MB</div>
+        </div>
+
+        <div class="scan-drop-busy" hidden>
+            <span class="scan-spinner" aria-hidden="true"></span>
+            <b>Đang đọc mã QR…</b>
+            <span>Ảnh được xử lý ngay trên máy chủ, không lưu lại.</span>
+        </div>
+    </div>
+</form>
+
+<details class="scan-manual">
+    <summary>Không dán được ảnh? Nhập mã đơn hoặc link vé</summary>
+    <form method="post" asp-controller="SoatVe" asp-action="MoQr" class="scan-manual-form">
+        @Html.AntiForgeryToken()
+        <input id="o-nhap" name="noiDung" autocomplete="off" spellcheck="false"
+               aria-label="Mã đơn hoặc link vé cần mở"
+               placeholder="BK261029A1B2C3D4E5F6 · hoặc dán link vé" />
+        <button type="submit" class="btn btn-primary">Mở vé</button>
+    </form>
+    <p class="scan-manual-hint">
+        Mã đơn in trên vé/hoá đơn. Hệ thống cũng nhận link đầy đủ
+        <span class="mono">/ve/xac-thuc/…</span> và dạng <span class="mono">mã|chữ-ký</span>.
+    </p>
+</details>
+
+<div class="kpi-grid" style="margin-top:20px;">
+    <div class="kpi-card">
+        <div class="label">Tiền mặt bạn đã thu hôm nay</div>
+        <div class="value">@daThuHomNay.ToString("N0")<small> đ</small></div>
+        <div class="delta">Chỉ tính các đơn bạn trực tiếp thu</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="label">Vé đã soát hôm nay</div>
+        <div class="value">@soVeDaSoat<small> vé</small></div>
+        <div class="delta">Toàn bộ quầy</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="label">Đơn còn phải thu</div>
+        <div class="value" style="color:var(--warn);">@choThu.Count<small> đơn</small></div>
+        <div class="delta">Chuyến hôm nay, trả tiền khi lên xe</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:18px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;
+                flex-wrap:wrap; margin-bottom:10px;">
+        <h2 style="font-size:16px; margin:0;">Đơn chưa thu tiền — chuyến hôm nay</h2>
+        <span class="badge badge-warn">@choThu.Count đơn</span>
+    </div>
+
+    @if (choThu.Count == 0)
+    {
+        <p style="color:var(--muted); font-size:13.5px; margin:0;">
+            Không còn đơn nào phải thu tiền mặt hôm nay.
+        </p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th scope="col">Giờ</th>
+                        <th scope="col">Mã đơn</th>
+                        <th scope="col">Tuyến</th>
+                        <th scope="col">Ghế</th>
+                        <th scope="col" class="num">Cần thu</th>
+                        <th scope="col"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in choThu)
+                    {
+                        <tr>
+                            <td><b>@d.Gio.ToString("HH:mm")</b></td>
+                            <td class="mono" style="font-size:12px;">@d.MaCode</td>
+                            <td style="font-size:13px;">@d.TenTuyen</td>
+                            <td style="font-size:12.5px;">@d.SoGhe</td>
+                            <td class="num"><b style="color:var(--warn);">@d.TongTien.ToString("N0") đ</b></td>
+                            <td>
+                                <a class="btn btn-outline btn-sm" href="@d.UrlQr">Mở vé</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;
+                flex-wrap:wrap; margin-bottom:10px;">
+        <h2 style="font-size:16px; margin:0;">Vé vừa soát hôm nay</h2>
+        <span class="badge">8 vé gần nhất</span>
+    </div>
+
+    @if (vuaSoat.Count == 0)
+    {
+        <p style="color:var(--muted); font-size:13.5px; margin:0;">
+            Chưa soát vé nào hôm nay. Dán ảnh mã QR ở trên để bắt đầu.
+        </p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th scope="col">Giờ soát</th>
+                        <th scope="col">Mã đơn</th>
+                        <th scope="col">Tuyến</th>
+                        <th scope="col">Ghế</th>
+                        <th scope="col">Khởi hành</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in vuaSoat)
+                    {
+                        <tr>
+                            <td class="mono" style="font-size:12.5px;">@v.ThoiDiem.ToString("HH:mm:ss")</td>
+                            <td class="mono" style="font-size:12px;">@v.MaCode</td>
+                            <td style="font-size:13px;">@v.TenTuyen</td>
+                            <td style="font-size:12.5px;"><b>@v.SoGhe</b></td>
+                            <td style="font-size:12.5px;">@v.GioKhoiHanh.ToString("HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        var form  = document.getElementById('form-anh');
+        var input = document.getElementById('o-anh');
+        var vung  = document.getElementById('vung-tha');
+        var busy  = vung.querySelector('.scan-drop-busy');
+        var loiEl = document.getElementById('loi-anh');
+        var token = form.querySelector('input[name="__RequestVerificationToken"]').value;
+        var TOI_DA = 10 * 1024 * 1024;
+
+        function baoLoi(msg) {
+            loiEl.textContent = msg;
+            loiEl.hidden = false;
+            loiEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function dangXuLy() {
+            loiEl.hidden = true;
+            busy.hidden = false;
+            vung.classList.add('is-busy');
+        }
+
+        function dungXuLy() {
+            busy.hidden = true;
+            vung.classList.remove('is-busy');
+        }
+
+        async function gui(file) {
+            if (!file) return;
+
+            if (file.type && file.type.indexOf('image/') !== 0) {
+                baoLoi('Tệp vừa chọn không phải ảnh. Chỉ nhận PNG, JPG, WEBP…');
+                return;
+            }
+            if (file.size > TOI_DA) {
+                baoLoi('Ảnh quá lớn (tối đa 10 MB). Hãy chụp lại hoặc cắt bớt phần thừa.');
+                return;
+            }
+
+            dangXuLy();
+
+            var fd = new FormData();
+            fd.append('anh', file, file.name || 'qr.png');
+            fd.append('__RequestVerificationToken', token);
+
+            try {
+                var res = await fetch(form.action, {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin'
+                });
+
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+
+                // fetch tự đi theo 302: res.url là đích cuối cùng.
+                var dich = new URL(res.url, location.origin);
+                if (dich.pathname.toLowerCase().indexOf('/ve/xac-thuc') === 0) {
+                    location.href = dich.href;
+                } else {
+                    // Máy chủ đá về /soat-ve kèm thông báo lỗi (TempData)
+                    location.reload();
+                }
+            } catch (e) {
+                // Mạng chập chờn: gửi form thật để trình duyệt tự xử lý
+                try {
+                    var dt = new DataTransfer();
+                    dt.items.add(file);
+                    input.files = dt.files;
+                    form.submit();
+                } catch (e2) {
+                    dungXuLy();
+                    baoLoi('Không gửi được ảnh. Kiểm tra kết nối rồi thử lại.');
+                }
+            }
+        }
+
+        /* --- bấm để chọn tệp --- */
+        vung.addEventListener('click', function () { input.click(); });
+        vung.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+        });
+        input.addEventListener('change', function () {
+            if (input.files && input.files[0]) gui(input.files[0]);
+        });
+
+        /* --- kéo–thả --- */
+        ['dragenter', 'dragover'].forEach(function (t) {
+            vung.addEventListener(t, function (e) {
+                e.preventDefault();
+                vung.classList.add('is-over');
+            });
+        });
+        ['dragleave', 'dragend'].forEach(function (t) {
+            vung.addEventListener(t, function () { vung.classList.remove('is-over'); });
+        });
+        vung.addEventListener('drop', function (e) {
+            e.preventDefault();
+            vung.classList.remove('is-over');
+            var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (f) gui(f);
+        });
+
+        /* --- dán từ clipboard (Ctrl+V) ở bất kỳ đâu trên trang --- */
+        document.addEventListener('paste', function (e) {
+            var cd = e.clipboardData;
+            if (!cd) return;
+
+            var items = cd.items || [];
+            for (var i = 0; i < items.length; i++) {
+                var it = items[i];
+                if (it.kind === 'file' && it.type && it.type.indexOf('image/') === 0) {
+                    var f = it.getAsFile();
+                    if (f) { e.preventDefault(); gui(f); return; }
+                }
+            }
+
+            // Dán chữ (link/mã đơn) thì đưa vào ô nhập tay, trừ khi đang gõ ở ô khác
+            var tag = (e.target && e.target.tagName) || '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+            var text = cd.getData('text');
+            if (text && text.trim()) {
+                var o = document.getElementById('o-nhap');
+                if (o) {
+                    o.value = text.trim();
+                    var d = o.closest('details');
+                    if (d) d.open = true;
+                    o.focus();
+                }
+            }
+        });
+
+        // Nhắc nhân viên: dán được ngay, không cần bấm gì
+        window.addEventListener('focus', function () { vung.classList.add('is-ready'); }, { once: true });
+    })();
+</script>
+}

@@ -1,0 +1,143 @@
+@model DangKyVm
+@{
+    ViewData["Title"] = "Đăng ký tài khoản";
+
+    // Trạng thái lỗi của từng ô, để screen reader đọc được "ô này sai" ngay khi
+    // focus vào — không phải tự dò từ banner ở đầu trang.
+    string Aria(string ten) =>
+        ViewData.ModelState.TryGetValue(ten, out var ms) && ms.Errors.Count > 0 ? "true" : "false";
+}
+
+<div class="container-narrow" style="padding:48px 20px;">
+    <div class="card" style="max-width:470px; margin:0 auto; padding:32px;">
+
+        <div style="text-align:center; margin-bottom:24px;">
+            <div class="auth-mark">
+                <img src="~/images/ui/bus-logo.svg" alt="BusBooking" />
+            </div>
+            <h1 style="font-size:21px; margin:0;">Tạo tài khoản</h1>
+            <p style="font-size:13.5px; color:var(--muted); margin:6px 0 0;">
+                Đặt vé nhanh hơn, nhận vé điện tử qua email
+            </p>
+        </div>
+
+        @if (Model.ThongBaoLoi is not null)
+        {
+            <div class="alert alert-error" role="alert">@Model.ThongBaoLoi</div>
+        }
+
+        @if (Model.ThongBaoThanhCong is not null)
+        {
+            <div class="alert alert-ok" role="status">@Model.ThongBaoThanhCong</div>
+        }
+
+        <form method="post" asp-controller="TaiKhoan" asp-action="DangKy">
+            @Html.AntiForgeryToken()
+            @if (Model.DaGuiOtp)
+            {
+                <input type="hidden" name="DaGuiOtp" value="true" />
+            }
+            @if (!string.IsNullOrEmpty(Model.TamToken))
+            {
+                <input type="hidden" name="TamToken" value="@Model.TamToken" />
+            }
+
+            <div class="form-stack">
+                <div class="field">
+                    <label for="HoTen">Họ và tên</label>
+                    <input id="HoTen" name="HoTen" value="@Model.HoTen"
+                           autocomplete="name" placeholder="Nguyễn Văn A" required
+                           aria-describedby="loi-HoTen" aria-invalid="@Aria("HoTen")" />
+                    <span class="hint hint-error" id="loi-HoTen">@Html.ValidationMessage("HoTen")</span>
+                </div>
+
+                <div class="field">
+                    <label for="SoDienThoai">Số điện thoại</label>
+                    <input id="SoDienThoai" name="SoDienThoai" value="@Model.SoDienThoai"
+                           inputmode="numeric" autocomplete="username" placeholder="0901234567"
+                           required @(Model.DaGuiOtp ? "readonly" : "")
+                           aria-describedby="loi-SoDienThoai" aria-invalid="@Aria("SoDienThoai")" />
+                    <span class="hint hint-error" id="loi-SoDienThoai">@Html.ValidationMessage("SoDienThoai")</span>
+                    @if (Model.DaGuiOtp)
+                    {
+                        <span class="hint">
+                            Đang xác thực số này.
+                            <a asp-controller="TaiKhoan" asp-action="DangKy">Đổi số khác</a>
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="hint">Dùng số này để đăng nhập</span>
+                    }
+                </div>
+
+                <div class="field">
+                    <label for="Email">Email nhận vé</label>
+                    <input id="Email" name="Email" type="email" value="@Model.Email"
+                           autocomplete="email" placeholder="ban@example.com"
+                           aria-describedby="loi-Email" aria-invalid="@Aria("Email")" />
+                    <span class="hint hint-error" id="loi-Email">@Html.ValidationMessage("Email")</span>
+                </div>
+
+                @if (Model.DaGuiOtp && !string.IsNullOrEmpty(Model.TamToken))
+                {
+                    @* Mật khẩu đã được giữ phía máy chủ theo TamToken — không bắt
+                       khách gõ lại chỉ vì form render lại để hiện ô OTP. *@
+                    <div class="field">
+                        <label>Mật khẩu</label>
+                        <p class="hint" style="margin:0;">
+                            Đã đặt ở bước trước. Tài khoản sẽ dùng đúng mật khẩu đó.
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="field">
+                        <label for="MatKhau">Mật khẩu</label>
+                        <input id="MatKhau" name="MatKhau" type="password"
+                               autocomplete="new-password" minlength="8" required
+                               aria-describedby="loi-MatKhau goi-y-MatKhau" aria-invalid="@Aria("MatKhau")" />
+                        <span class="hint hint-error" id="loi-MatKhau">@Html.ValidationMessage("MatKhau")</span>
+                        <span class="hint" id="goi-y-MatKhau">Tối thiểu 8 ký tự</span>
+                    </div>
+
+                    <div class="field">
+                        <label for="XacNhanMatKhau">Xác nhận mật khẩu</label>
+                        <input id="XacNhanMatKhau" name="XacNhanMatKhau" type="password"
+                               autocomplete="new-password" required
+                               aria-describedby="loi-XacNhanMatKhau" aria-invalid="@Aria("XacNhanMatKhau")" />
+                        <span class="hint hint-error" id="loi-XacNhanMatKhau">@Html.ValidationMessage("XacNhanMatKhau")</span>
+                    </div>
+                }
+
+                @if (Model.DaGuiOtp)
+                {
+                    <div class="field otp-field">
+                        <label for="Otp">Mã xác thực</label>
+                        <input id="Otp" name="Otp" value="@Model.Otp"
+                               inputmode="numeric" autocomplete="one-time-code"
+                               maxlength="6" placeholder="6 chữ số" required
+                               aria-describedby="loi-Otp goi-y-Otp" aria-invalid="@Aria("Otp")" />
+                        <span class="hint hint-error" id="loi-Otp">@Html.ValidationMessage("Otp")</span>
+                        <span class="hint" id="goi-y-Otp">
+                            Mã 6 số đã gửi tới <strong>@Model.SoDienThoai</strong>, hiệu lực 5 phút.
+                        </span>
+                        <button type="submit" name="guiLai" value="1" formnovalidate
+                                class="btn btn-ghost btn-sm otp-resend">
+                            Gửi lại mã
+                        </button>
+                    </div>
+                }
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:20px;">
+                @(Model.DaGuiOtp ? "Xác thực và hoàn tất" : "Đăng ký")
+            </button>
+        </form>
+
+        <div style="text-align:center; margin-top:18px; font-size:14px; color:var(--muted);">
+            Đã có tài khoản?
+            <a asp-controller="TaiKhoan" asp-action="DangNhap" style="font-weight:600;">Đăng nhập</a>
+        </div>
+    </div>
+</div>

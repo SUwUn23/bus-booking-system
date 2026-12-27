@@ -1,0 +1,101 @@
+@model TraCuuVm
+@{
+    ViewData["Title"] = "Vé của tôi";
+}
+
+<div class="container-narrow" style="padding:32px 20px;">
+
+    <h1 style="font-size:24px; margin-bottom:18px;">Vé của tôi</h1>
+
+    @if (TempData["ThongBao"] is string tb)
+    {
+        <div class="alert alert-ok" role="status">@tb</div>
+    }
+
+    @if (Model.DaTimKiem)
+    {
+        if (Model.KetQua.Count == 0)
+        {
+            <div class="card">
+                <div class="empty">
+                    <div class="icon icon--img">
+                        <img src="~/images/ui/icon-ticket.svg" alt="" />
+                    </div>
+                    <h3 style="font-size:17px; color:var(--ink);">Chưa có đơn hàng nào</h3>
+                    <p style="margin:0 0 16px;">Bạn chưa có đơn đặt vé nào.</p>
+                    <a class="btn btn-primary" asp-controller="ChuyenXe" asp-action="TimKiem">
+                        Tìm chuyến xe
+                    </a>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div style="font-size:13.5px; color:var(--muted); margin-bottom:12px;">
+                Tìm thấy @Model.KetQua.Count đơn hàng
+            </div>
+
+            foreach (var d in Model.KetQua)
+            {
+                var ve = d.DsVe.OrderBy(v => v.Ghe.ViTri).ToList();
+                var (nhan, css) = d.TrangThai switch
+                {
+                    1 => ("Đã thanh toán", "badge-ok"),
+                    2 => ("Đã hủy", "badge-danger"),
+                    3 => ("Hết hạn", "badge-warn"),
+                    _ => ("Chờ thanh toán", "badge-warn")
+                };
+
+                <div class="card" style="margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+                        <div>
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+                                <b class="mono" style="font-size:14.5px; color:var(--navy);">@d.MaCode</b>
+                                <span class="badge @css">@nhan</span>
+                            </div>
+                            <div style="font-size:14.5px; font-weight:600;">
+                                @d.Chuyen.Tuyen.BenDi.TenBen → @d.Chuyen.Tuyen.BenDen.TenBen
+                            </div>
+                            <div style="font-size:13px; color:var(--muted); margin-top:2px;">
+                                @d.Chuyen.NgayDi.ToString("dd/MM/yyyy") ·
+                                @d.Chuyen.GioKhoiHanh.ToString("HH:mm") ·
+                                Ghế @string.Join(", ", ve.Select(v => v.Ghe.SoGhe))
+                            </div>
+                        </div>
+
+                        <div style="text-align:right;">
+                            <div style="font-size:18px; font-weight:800; color:var(--brand-strong);">
+                                @d.TongTien.ToString("N0") đ
+                            </div>
+                            <div style="font-size:12px; color:var(--muted);">
+                                @d.SoLuongVe vé · @d.NgayTao.ToString("dd/MM/yyyy HH:mm")
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="border-top:1px dashed var(--line); margin:14px 0 0; padding-top:12px;
+                                display:flex; gap:8px; flex-wrap:wrap;">
+                        @if (d.TrangThai == 0)
+                        {
+                            <a class="btn btn-primary btn-sm"
+                               asp-controller="DatVe" asp-action="ThanhToan"
+                               asp-route-maDatCho="@d.MaDatCho">Thanh toán</a>
+
+                            <form method="post" asp-controller="DatVe" asp-action="Huy"
+                                  asp-route-maDatCho="@d.MaDatCho" style="display:inline;">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-outline btn-sm">Hủy đơn</button>
+                            </form>
+                        }
+                        @if (d.TrangThai == 1)
+                        {
+                            <a class="btn btn-outline btn-sm"
+                               asp-controller="Payment" asp-action="KetQua"
+                               asp-route-maDatCho="@d.MaDatCho">Xem vé &amp; mã QR</a>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+</div>

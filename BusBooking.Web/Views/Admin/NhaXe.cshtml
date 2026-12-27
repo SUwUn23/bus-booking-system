@@ -1,0 +1,105 @@
+@model IReadOnlyList<NhaXeAdminDto>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Nhà xe";
+    var tuKhoa = ViewBag.TuKhoa as string;
+    var trangThai = ViewBag.TrangThai as byte?;
+}
+
+<div class="admin-top">
+    <h1>Nhà xe</h1>
+
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <form method="get" asp-controller="Admin" asp-action="NhaXe"
+              style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input name="tuKhoa" value="@tuKhoa" aria-label="Tìm nhà xe theo mã hoặc tên" placeholder="Mã / tên nhà xe"
+                   style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                          font-size:14px; font-family:inherit; width:200px; background:var(--card);" />
+            <select name="trangThai" aria-label="Lọc theo trạng thái nhà xe"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card);">
+                <option value="">Tất cả trạng thái</option>
+                <option value="1" selected="@(trangThai == 1)">Đang hợp tác</option>
+                <option value="0" selected="@(trangThai == 0)">Đã ẩn</option>
+            </select>
+            <button type="submit" class="btn btn-outline btn-sm">Lọc</button>
+        </form>
+
+        <a class="btn btn-primary btn-sm" asp-controller="Admin" asp-action="TaoNhaXe">+ Thêm nhà xe</a>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Nhà xe</th>
+                <th scope="col">Vùng hoạt động</th>
+                <th scope="col" class="num">Đánh giá</th>
+                <th scope="col" class="num">Số xe</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" style="text-align:center; padding:34px; color:var(--muted);">
+                    Không có nhà xe phù hợp.
+                </td></tr>
+            }
+            @foreach (var n in Model)
+            {
+                var (nhan, css) = n.TrangThai == 1
+                    ? ("Đang hợp tác", "badge-ok")
+                    : ("Đã ẩn", "badge-warn");
+                var mauNut = n.TrangThai == 1 ? "var(--danger)" : "var(--ok-strong)";
+
+                <tr>
+                    <td>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            @if (!string.IsNullOrWhiteSpace(n.AnhUrl))
+                            {
+                                <img src="@n.AnhUrl" alt="" loading="lazy"
+                                     style="width:42px; height:42px; border-radius:10px; object-fit:cover;" />
+                            }
+                            else
+                            {
+                                <div style="width:42px; height:42px; border-radius:10px; background:@n.MauLogo;
+                                            color:var(--card); display:grid; place-items:center; font-weight:800; font-size:12px;">
+                                    @n.MaCode
+                                </div>
+                            }
+                            <div style="min-width:0;">
+                                <b>@n.TenNhaXe</b>
+                                <div style="font-size:12px; color:var(--muted);">@n.MaCode</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td style="font-size:13px;">@(n.TinhThanh ?? "—")</td>
+                    <td class="num">@n.DiemDanhGia.ToString("0.0") ★</td>
+                    <td class="num">@n.SoXe</td>
+                    <td><span class="badge @css">@nhan</span></td>
+                    <td style="white-space:nowrap;">
+                        <a class="btn btn-outline btn-sm"
+                           asp-controller="Admin" asp-action="SuaNhaXe"
+                           asp-route-id="@n.MaNhaXe">Sửa</a>
+
+                        <form method="post" asp-controller="Admin" asp-action="DoiTrangThaiNhaXe"
+                              asp-route-id="@n.MaNhaXe" style="display:inline"
+                              onsubmit="return confirm('@(n.TrangThai == 1 ? "Ẩn" : "Mở lại") nhà xe @n.TenNhaXe?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-ghost btn-sm" style="color:@mauNut;">
+                                @(n.TrangThai == 1 ? "Ẩn" : "Mở")
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p style="font-size:12.5px; color:var(--muted); margin-top:14px;">
+    Vùng hoạt động dùng để lọc xe phù hợp khi tạo chuyến (xe Hà Nội không bị gợi ý cho tuyến Sài Gòn).
+</p>

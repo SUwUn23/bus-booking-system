@@ -1,0 +1,39 @@
+# ---------------------------------------------------------------------------
+# BusBooking.Web — những thứ KHÔNG đưa lên GitHub
+# ---------------------------------------------------------------------------
+
+# Build & IDE
+[Bb]in/
+[Oo]bj/
+.vs/
+publish/
+*.user
+*.suo
+
+# Kết quả publish (sinh lại bằng `dotnet publish`)
+*.zip
+
+# Dữ liệu sinh ra lúc chạy: email demo, mã OTP, khóa Data Protection
+App_Data/
+
+# ---------------------------------------------------------------------------
+# CẤU HÌNH CHỨA THÔNG TIN THẬT — tuyệt đối không commit
+#   - ConnectionStrings: mật khẩu database
+#   - VnPay:HashSecret: khóa ký giao dịch
+#   - Email:Password: mật khẩu ứng dụng Gmail
+#   - Admin:MatKhauHash: mật khẩu quản trị
+# Muốn chạy dự án: copy appsettings.example.json -> appsettings.json rồi điền.
+# ---------------------------------------------------------------------------
+appsettings.json
+appsettings.Development.json
+appsettings.Production.json
+
+# Công cụ/ghi chú của workspace
+.workbuddy-ai/
+
+# Hệ điều hành
+Thumbs.db
+.DS_Store
+
+# Bản giải nén để upload (giống publish/)
+busbooking-deploy/

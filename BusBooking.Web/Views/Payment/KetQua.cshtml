@@ -1,0 +1,162 @@
+@model KetQuaVm
+@{
+    ViewData["Title"] = Model.KetQua.ThanhCong ? "Đặt vé thành công" : "Kết quả thanh toán";
+    var don = Model.Don;
+    var ve = don?.DsVe.OrderBy(v => v.Ghe.ViTri).ToList() ?? new List<Ve>();
+
+    // Đơn trả tiền tại xe: chưa thu đồng nào nên không được báo "đã thanh toán"
+    var chuaThu = don is { TrangThai: 4 };
+
+    /* Thanh toán thất bại: nếu đơn còn chờ thanh toán và còn hạn giữ chỗ thì mời
+       khách thử lại ngay. Trước đây trang chỉ có "Tra cứu vé" và "Về trang chủ" —
+       khách phải tìm lại chuyến từ đầu đúng lúc tệ nhất. */
+    var coTheThuLai = !Model.KetQua.ThanhCong
+                      && Model.MaDatCho is not null
+                      && Model.ConLaiPhut is not null
+                      && don is { TrangThai: 0 };
+}
+
+<div class="container-narrow" style="padding:36px 20px 20px;">
+
+    <div class="card" style="text-align:center; padding:36px 28px;">
+        @if (Model.KetQua.ThanhCong)
+        {
+            <img class="result-mark" src="~/images/ui/@(chuaThu ? "check-amber" : "check-green").svg"
+                 alt="" />
+            <h1 style="font-size:24px; color:@(chuaThu ? "#b45309" : "var(--ok-strong)");">
+                @(chuaThu ? "Đã giữ chỗ — chưa thanh toán" : "Đặt vé thành công")
+            </h1>
+        }
+        else
+        {
+            <img class="result-mark" src="~/images/ui/cross-red.svg" alt="" />
+            <h1 style="font-size:24px; color:var(--danger);">Thanh toán không thành công</h1>
+        }
+
+        <p style="color:var(--muted); margin:0 auto; max-width:52ch;">@Model.KetQua.ThongBao</p>
+
+        @if (chuaThu && don is not null)
+        {
+            <div class="collect-box" style="max-width:340px; margin:18px auto 0;">
+                <div class="collect-label">Cần trả khi lên xe</div>
+                <div class="collect-amount">@don.TongTien.ToString("N0") đ</div>
+                <div class="collect-hint">Trả tiền mặt cho nhân viên và xuất trình mã QR.</div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Model.KetQua.MaDon))
+        {
+            <div style="margin-top:18px; display:inline-flex; align-items:center; gap:10px;
+                        background:var(--bg); border:1px solid var(--line); border-radius:10px;
+                        padding:10px 18px;">
+                <span style="font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em;">
+                    Mã đơn
+                </span>
+                <b class="mono" style="font-size:16px; color:var(--navy);">@Model.KetQua.MaDon</b>
+            </div>
+        }
+    </div>
+
+    @if (don is not null)
+    {
+        <div class="card" style="margin-top:14px;">
+            <div style="display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;
+                        align-items:flex-start;">
+                <div>
+                    <h2 style="font-size:17px; margin-bottom:4px;">
+                        @don.Chuyen.Tuyen.BenDi.TenBen → @don.Chuyen.Tuyen.BenDen.TenBen
+                    </h2>
+                    <div style="font-size:13.5px; color:var(--muted);">
+                        @don.Chuyen.NgayDi.ToString("dddd, dd/MM/yyyy") ·
+                        @don.Chuyen.GioKhoiHanh.ToString("HH:mm") ·
+                        @don.Chuyen.Xe.LoaiXe · @don.Chuyen.Xe.BienSo
+                    </div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em;">
+                        Tổng tiền
+                    </div>
+                    <div style="font-size:22px; font-weight:800; color:var(--brand-strong);">
+                        @don.TongTien.ToString("N0") đ
+                    </div>
+                </div>
+            </div>
+
+            <div style="border-top:1px dashed var(--line); margin:16px 0;"></div>
+
+            <div style="display:grid; grid-template-columns:1fr 200px; gap:20px; align-items:center;">
+                <div>
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;
+                                letter-spacing:.05em; margin-bottom:8px;">Ghế</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+                        @foreach (var v in ve)
+                        {
+                            <span style="background:var(--brand-soft); border:1px solid var(--brand-line);
+                                         color:var(--brand-strong); border-radius:9px; padding:6px 14px;
+                                         font-weight:700; font-size:14px;">@v.Ghe.SoGhe</span>
+                        }
+                    </div>
+
+                    <div style="font-size:13.5px; color:var(--ink-2); line-height:1.9;">
+                        <div>Hành khách: <b>@don.KhachHang.HoTen</b></div>
+                        <div>Số điện thoại: <b>@don.KhachHang.SoDienThoai</b></div>
+                        <div>Email: <b>@(don.KhachHang.Email ?? "—")</b></div>
+                    </div>
+                </div>
+
+                @if (Model.KetQua.ThanhCong && ve.Count > 0)
+                {
+                    <div style="text-align:center;">
+                        <img src="/ve/qr/@ve[0].MaVeDienTu"
+                             alt="Mã QR vé" width="160" height="160"
+                             style="border:8px solid var(--bg); border-radius:12px; display:block; margin:0 auto;" />
+                        <div style="font-size:11.5px; color:var(--muted); margin-top:8px;">
+                            Xuất trình mã này khi lên xe
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (Model.KetQua.ThanhCong)
+            {
+                <div class="alert alert-info" style="margin:18px 0 0;">
+                    @if (!string.IsNullOrWhiteSpace(don.KhachHang.Email))
+                    {
+                        <text>Vé điện tử sẽ được gửi tới <b>@don.KhachHang.Email</b>.</text>
+                    }
+                    else
+                    {
+                        <text>Đơn chưa có địa chỉ email nên vé không được gửi. Bạn xem vé ngay trên trang này.</text>
+                    }
+                    @if (Model.CoEmail)
+                    {
+                        <a href="/thanh-toan/email/@don.MaCode" target="_blank"
+                           style="font-weight:600;">Xem lại email →</a>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (coTheThuLai)
+    {
+        <p style="text-align:center; font-size:13px; color:var(--muted); margin:18px 0 0;">
+            Ghế của bạn vẫn được giữ thêm <b>@Model.ConLaiPhut phút</b>. Thử lại ngay
+            để không mất chỗ.
+        </p>
+    }
+
+    <div style="display:flex; gap:10px; justify-content:center; margin-top:22px; flex-wrap:wrap;">
+        @if (coTheThuLai)
+        {
+            <form method="post" asp-controller="Payment" asp-action="TaoUrl" style="display:contents;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maDatCho" value="@Model.MaDatCho" />
+                <button type="submit" class="btn btn-primary">Thử thanh toán lại</button>
+            </form>
+        }
+        <a class="btn btn-outline" asp-controller="DatVe" asp-action="TraCuu">Tra cứu vé</a>
+        <a class="btn @(coTheThuLai ? "btn-outline" : "btn-primary")"
+           asp-controller="Home" asp-action="Index">Về trang chủ</a>
+    </div>
+</div>

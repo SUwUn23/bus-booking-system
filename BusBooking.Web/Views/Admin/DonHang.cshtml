@@ -1,0 +1,248 @@
+@model IReadOnlyList<DonHangDto>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Đơn hàng";
+
+    var tuKhoa = ViewBag.TuKhoa as string;
+    var trangThai = ViewBag.TrangThai as byte?;
+    var tuNgay = ViewBag.TuNgay as string;
+    var denNgay = ViewBag.DenNgay as string;
+    var choHoanTay = (bool)(ViewBag.ChoHoanTay ?? false);
+    var chuaThu = (bool)(ViewBag.ChuaThu ?? false);
+    var page = (int)(ViewBag.Page ?? 1);
+    var total = (int)(ViewBag.Total ?? 0);
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+    var pageSize = (int)(ViewBag.PageSize ?? 20);
+}
+
+<div class="admin-top">
+    <h1>Đơn hàng</h1>
+    <div style="font-size:13px; color:var(--muted);">
+        Tổng <b>@total</b> đơn · trang @(page)/@Math.Max(totalPages, 1)
+    </div>
+</div>
+
+<div class="card" style="padding:14px 18px; margin-bottom:14px;">
+    @* Thanh lọc hai tầng: tầng 1 là ĐIỀU KIỆN (tìm · trạng thái · khoảng ngày),
+       tầng 2 là HÀNH ĐỘNG (hai bộ lọc nhanh + nút). Trước đây tất cả nằm trong
+       một hàng flex-wrap với style inline từng ô, nên ô nhập, select, hai ô ngày,
+       hai checkbox và hai nút trộn lẫn — không đọc ra được cái gì lọc cái gì. *@
+    <form method="get" asp-controller="Admin" asp-action="DonHang" class="adm-filter">
+        <div class="adm-filter-main">
+            <input class="adm-filter-input adm-filter-input--search" name="tuKhoa" value="@tuKhoa"
+                   aria-label="Tìm đơn theo mã đơn, số điện thoại hoặc tên khách"
+                   placeholder="Mã đơn / SĐT / tên khách" />
+
+            <select class="adm-filter-input adm-filter-select" name="trangThai"
+                    aria-label="Lọc theo trạng thái đơn">
+                <option value="">Tất cả trạng thái</option>
+                <option value="0" selected="@(trangThai == 0)">Chờ thanh toán</option>
+                <option value="1" selected="@(trangThai == 1)">Đã thanh toán</option>
+                <option value="2" selected="@(trangThai == 2)">Đã hủy</option>
+                <option value="3" selected="@(trangThai == 3)">Hết hạn</option>
+            </select>
+
+            <div class="adm-filter-range">
+                <label for="tuNgay">Từ</label>
+                <input type="text" id="tuNgay" name="tuNgay" data-datepicker value="@tuNgay"
+                       placeholder="dd/mm/yyyy" aria-label="Từ ngày" />
+                <span aria-hidden="true">→</span>
+                <label for="denNgay">đến</label>
+                <input type="text" id="denNgay" name="denNgay" data-datepicker value="@denNgay"
+                       placeholder="dd/mm/yyyy" aria-label="Đến ngày" />
+            </div>
+        </div>
+
+        <div class="adm-filter-actions">
+            <label class="adm-check adm-check--danger">
+                <input type="checkbox" name="choHoanTay" value="true" checked="@choHoanTay" />
+                Chờ hoàn tay
+            </label>
+            <label class="adm-check adm-check--warn">
+                <input type="checkbox" name="chuaThu" value="true" checked="@chuaThu" />
+                Chưa thu tiền (tại xe)
+            </label>
+
+            <div class="adm-filter-btns">
+                @* Link sang sổ thu tiền mặt — tôi đã làm rơi khi dựng lại thanh lọc. *@
+                <a class="adm-filter-link" asp-controller="Admin" asp-action="ThuTienMat">Tiền mặt thu tại xe</a>
+                <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
+                <a class="btn btn-outline btn-sm" asp-controller="Admin" asp-action="XuatCsv"
+                   asp-route-tuKhoa="@tuKhoa" asp-route-trangThai="@trangThai"
+                   asp-route-tuNgay="@tuNgay" asp-route-denNgay="@denNgay"
+                   asp-route-choHoanTay="@choHoanTay">Xuất CSV</a>
+            </div>
+        </div>
+    </form>
+
+    @* Việc bảo trì, không phải bộ lọc — tách xuống tầng ba, căn phải, có vạch ngăn.
+       Trước đây nó là inline-block dính ngay sau form lọc nên trông như lạc chỗ. *@
+    <form method="post" asp-controller="Admin" asp-action="QuetKhongDen" class="adm-filter-scan"
+          onsubmit="return confirm('Quét các đơn trả tiền tại xe đã quá giờ chạy mà chưa thu tiền và đánh dấu KHÔNG ĐẾN?');">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="btn btn-ghost btn-sm">Quét đơn không đến</button>
+    </form>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Mã đơn</th>
+                <th scope="col">Khách hàng</th>
+                <th scope="col">Tuyến</th>
+                <th scope="col" class="col-ghe">Ghế</th>
+                <th scope="col" class="num">Số vé</th>
+                <th scope="col" class="num">Tổng tiền</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col" class="col-hoan">Hoàn tiền</th>
+                <th scope="col" class="col-thoi-gian">Thời gian</th>
+                <th scope="col" class="col-action"><span class="sr-only">Hành động</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="10" style="text-align:center; padding:34px; color:var(--muted);">
+                    Không có đơn hàng phù hợp.
+                </td></tr>
+            }
+            @foreach (var d in Model)
+            {
+                var (nhan, css) = d.TrangThai switch
+                {
+                    1 => ("Đã thanh toán", "badge-ok"),
+                    2 => ("Đã hủy", "badge-danger"),
+                    3 => ("Hết hạn", "badge-warn"),
+                    4 => ("Chưa thu (tại xe)", "badge-warn"),
+                    5 => ("Không đến", "badge-danger"),
+                    _ => ("Chờ thanh toán", "badge-warn")
+                };
+
+                <tr>
+                    <td>
+                        <a class="mono" style="font-size:11.5px; font-weight:700;"
+                           asp-controller="Admin" asp-action="ChiTietDonHang"
+                           asp-route-id="@d.MaDatCho">@d.MaCode</a>
+                    </td>
+                    <td>
+                        <div style="font-weight:600;">@d.KhachHang</div>
+                        <div style="font-size:12px; color:var(--muted);">@d.SoDienThoai</div>
+                    </td>
+                    <td>
+                        <div class="tuyen-ten">@d.TenTuyen</div>
+                        <div style="font-size:12px; color:var(--muted);">
+                            @d.NgayDi.ToString("dd/MM") · @d.Gio.ToString("HH:mm")
+                        </div>
+                    </td>
+                    <td class="col-ghe" style="max-width:170px; font-size:12.5px; color:var(--ink-2);">@d.DanhSachGhe</td>
+                    <td class="num">@d.SoVe</td>
+                    <td class="num"><b>@d.TongTien.ToString("N0")&nbsp;đ</b></td>
+                    <td><span class="badge @css">@nhan</span></td>
+                    <td class="col-hoan">
+                        @if (d.DaHoanTien)
+                        {
+                            <span class="badge badge-navy">Đã hoàn tiền</span>
+                            @if (d.SoTienHoan > 0)
+                            {
+                                <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">
+                                    @d.SoTienHoan.ToString("N0")&nbsp;đ
+                                </div>
+                            }
+                        }
+                        else if (d.ChoHoanTay)
+                        {
+                            <span class="badge badge-danger">Chờ hoàn tay</span>
+                            <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">
+                                @d.SoTienHoan.ToString("N0")&nbsp;đ
+                            </div>
+                        }
+                        else
+                        {
+                            <span style="color:var(--muted);">—</span>
+                        }
+                    </td>
+                    <td class="col-thoi-gian" style="font-size:12.5px; color:var(--muted); white-space:nowrap;">
+                        @d.NgayTao.ToString("dd/MM/yyyy HH:mm")
+                    </td>
+                    <td class="col-action" style="white-space:nowrap;">
+                        <a class="btn btn-outline btn-sm"
+                           asp-controller="Admin" asp-action="ChiTietDonHang"
+                           asp-route-id="@d.MaDatCho"
+                           aria-label="Chi tiết đơn @d.MaCode">Chi tiết</a>
+
+                        @if (d.TrangThai is 0 or 1)
+                        {
+                            if (d.DaKhoiHanh)
+                            {
+                                <span class="badge badge-navy" style="margin-left:4px;">Đã đi</span>
+                            }
+                            else
+                            {
+                                <form method="post" asp-controller="Admin" asp-action="HuyDon"
+                                      asp-route-id="@d.MaDatCho" style="display:inline"
+                                      onsubmit="return confirm('Hủy đơn @d.MaCode? Đơn đã thanh toán sẽ được hoàn 100%.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="lyDo" value="Quản trị hủy đơn" />
+                                    <button type="submit" class="btn btn-ghost btn-sm"
+                                            style="color:var(--danger);">Hủy &amp; hoàn tiền</button>
+                                </form>
+                            }
+                        }
+                        else if (d.TrangThai == 4 && d.DaKhoiHanh)
+                        {
+                            <form method="post" asp-controller="Admin" asp-action="DanhDauKhongDen"
+                                  asp-route-id="@d.MaDatCho" style="display:inline"
+                                  onsubmit="return confirm('Đánh dấu đơn @d.MaCode là KHÁCH KHÔNG ĐẾN?\n\nThao tác này cộng 1 lần vào hồ sơ khách.');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-ghost btn-sm"
+                                        style="color:var(--danger);">Không đến</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (totalPages > 1)
+{
+    var dau = Math.Max(1, page - 3);
+    var cuoi = Math.Min(totalPages, dau + 6);
+    dau = Math.Max(1, cuoi - 6);
+
+    <div style="display:flex; gap:6px; align-items:center; justify-content:center; margin-top:18px;">
+        @if (page > 1)
+        {
+            <a class="btn btn-outline btn-sm"
+               asp-action="DonHang" asp-route-page="@(page - 1)"
+               asp-route-tuKhoa="@tuKhoa" asp-route-trangThai="@trangThai"
+               asp-route-tuNgay="@tuNgay" asp-route-denNgay="@denNgay"
+               asp-route-choHoanTay="@choHoanTay">←</a>
+        }
+
+        @for (var p = dau; p <= cuoi; p++)
+        {
+            <a class="btn @(p == page ? "btn-primary" : "btn-outline") btn-sm"
+               asp-action="DonHang" asp-route-page="@p"
+               asp-route-tuKhoa="@tuKhoa" asp-route-trangThai="@trangThai"
+               asp-route-tuNgay="@tuNgay" asp-route-denNgay="@denNgay"
+               asp-route-choHoanTay="@choHoanTay">@p</a>
+        }
+
+        @if (page < totalPages)
+        {
+            <a class="btn btn-outline btn-sm"
+               asp-action="DonHang" asp-route-page="@(page + 1)"
+               asp-route-tuKhoa="@tuKhoa" asp-route-trangThai="@trangThai"
+               asp-route-tuNgay="@tuNgay" asp-route-denNgay="@denNgay"
+               asp-route-choHoanTay="@choHoanTay">→</a>
+        }
+    </div>
+}
+
+<p style="font-size:12.5px; color:var(--muted); margin-top:14px;">
+    “Chờ hoàn tay” = đơn đã hủy, đã thu tiền nhưng cổng thanh toán chưa xác nhận hoàn.
+    Lọc riêng để xử lý thủ công. Đơn của chuyến đã khởi hành không còn nút hủy.
+</p>

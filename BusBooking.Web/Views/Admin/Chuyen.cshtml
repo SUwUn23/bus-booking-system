@@ -1,0 +1,212 @@
+@model IReadOnlyList<ChuyenAdminDto>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Quản lý chuyến xe";
+
+    var ngay = (string)ViewBag.Ngay;
+    var maTuyen = ViewBag.MaTuyen as int?;
+    var trangThai = ViewBag.TrangThai as byte?;
+    var maXe = ViewBag.MaXe as int?;
+    var dsTuyen = ViewBag.DanhSachTuyen as IReadOnlyList<TuyenXe> ?? Array.Empty<TuyenXe>();
+    var dsXe = ViewBag.DanhSachXe as IReadOnlyList<Xe> ?? Array.Empty<Xe>();
+
+    var page = (int)(ViewBag.Page ?? 1);
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+    var total = (int)(ViewBag.Total ?? 0);
+}
+
+<div class="admin-top">
+    <div>
+        <h1 style="margin-bottom:2px;">Chuyến xe</h1>
+        <div style="font-size:12.5px; color:var(--muted);">
+            Tổng @total chuyến · trang @(page)/@Math.Max(totalPages, 1)
+        </div>
+    </div>
+
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <form method="get" asp-controller="Admin" asp-action="Chuyen"
+              style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" name="ngay" data-datepicker value="@ngay" aria-label="Lọc theo ngày đi"
+                   placeholder="dd/mm/yyyy"
+                   style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                          font-size:14px; font-family:inherit; background:var(--card); width:120px;" />
+
+            <select name="maTuyen" aria-label="Lọc theo tuyến"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card); max-width:220px;">
+                <option value="">Tất cả tuyến</option>
+                @foreach (var t in dsTuyen)
+                {
+                    <option value="@t.MaTuyen" selected="@(maTuyen == t.MaTuyen)">@t.TenTuyen</option>
+                }
+            </select>
+
+            <select name="maXe" aria-label="Lọc theo xe"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card); max-width:170px;">
+                <option value="">Tất cả xe</option>
+                @foreach (var x in dsXe)
+                {
+                    <option value="@x.MaXe" selected="@(maXe == x.MaXe)">@x.BienSo</option>
+                }
+            </select>
+
+            <select name="trangThai" aria-label="Lọc theo trạng thái chuyến"
+                    style="border:1.5px solid var(--line); border-radius:9px; padding:8px 12px;
+                           font-size:14px; font-family:inherit; background:var(--card);">
+                <option value="">Tất cả trạng thái</option>
+                <option value="1" selected="@(trangThai == 1)">Mở bán</option>
+                <option value="2" selected="@(trangThai == 2)">Đóng bán</option>
+                <option value="0" selected="@(trangThai == 0)">Đã hủy</option>
+                <option value="3" selected="@(trangThai == 3)">Hoàn tất</option>
+            </select>
+
+            <button type="submit" class="btn btn-outline btn-sm">Áp dụng bộ lọc</button>
+        </form>
+
+        <a class="btn btn-primary btn-sm" asp-controller="Admin" asp-action="TaoChuyen">+ Thêm chuyến</a>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th scope="col">Giờ</th>
+                <th scope="col">Tuyến</th>
+                <th scope="col">Xe</th>
+                <th scope="col" class="num">Giá vé</th>
+                <th scope="col" class="num">Giá VIP</th>
+                <th scope="col">Lấp đầy</th>
+                <th scope="col" class="num">Đã bán</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="9" style="text-align:center; padding:34px; color:var(--muted);">
+                    Không có chuyến nào khớp bộ lọc.
+                </td></tr>
+            }
+            @foreach (var c in Model)
+            {
+                var (nhan, css) = c.TrangThai switch
+                {
+                    0 => ("Đã hủy", "badge-danger"),
+                    1 => ("Mở bán", "badge-ok"),
+                    2 => ("Đóng bán", "badge-warn"),
+                    _ => ("Hoàn tất", "badge-navy")
+                };
+
+                <tr>
+                    <td><b>@c.Gio.ToString("HH:mm")</b></td>
+                    <td>
+                        <div>@c.TenTuyen</div>
+                        @if (c.CoTrungLich)
+                        {
+                            <span class="badge badge-danger" style="margin-top:4px;">Trùng lịch xe</span>
+                        }
+                        @if (c.KhacVung)
+                        {
+                            <span class="badge badge-warn" style="margin-top:4px;">Xe khác vùng</span>
+                        }
+                    </td>
+                    <td class="mono" style="font-size:12.5px;">@c.BienSo</td>
+                    <td class="num">@c.GiaVeCoBan.ToString("N0")&nbsp;đ</td>
+                    <td class="num">
+                        <span>@c.GiaVip.ToString("N0")&nbsp;đ</span>
+                        @if (!c.CoVip)
+                        {
+                            <div style="font-size:11px; color:var(--muted);">chưa có ghế VIP</div>
+                        }
+                    </td>
+                    <td style="min-width:150px;">
+                        <div style="display:flex; align-items:center; gap:9px;">
+                            <div class="progress" style="flex:1;">
+                                <span style="width:@(c.TiLe)%"></span>
+                            </div>
+                            <span style="font-size:12.5px; color:var(--muted); min-width:42px; text-align:right;">
+                                @c.TiLe%
+                            </span>
+                        </div>
+                    </td>
+                    <td class="num">@c.DaBan/@c.TongGhe</td>
+                    <td><span class="badge @css">@nhan</span></td>
+                    <td style="white-space:nowrap;">
+                        <a class="btn btn-outline btn-sm"
+                           asp-controller="Admin" asp-action="SuaChuyen"
+                           asp-route-id="@c.MaChuyen">Sửa</a>
+
+                        @if (c.TrangThai != 0)
+                        {
+                            <form method="post" asp-controller="Admin" asp-action="HuyChuyen"
+                                  asp-route-id="@c.MaChuyen" style="display:inline"
+                                  data-mota="@c.TenTuyen lúc @c.Gio.ToString("HH:mm")"
+                                  onsubmit="return huyChuyen(this);">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="ngay" value="@ngay" />
+                                <input type="hidden" name="lyDo" value="" />
+                                <button type="submit" class="btn btn-ghost btn-sm"
+                                        style="color:var(--danger);">Hủy</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (totalPages > 1)
+{
+    var dau = Math.Max(1, page - 3);
+    var cuoi = Math.Min(totalPages, dau + 6);
+    dau = Math.Max(1, cuoi - 6);
+
+    <div style="display:flex; gap:6px; align-items:center; justify-content:center; margin-top:18px;">
+        @if (page > 1)
+        {
+            <a class="btn btn-outline btn-sm" asp-action="Chuyen" asp-route-page="@(page - 1)"
+               asp-route-ngay="@ngay" asp-route-maTuyen="@maTuyen"
+               asp-route-maXe="@maXe" asp-route-trangThai="@trangThai">←</a>
+        }
+
+        @for (var p = dau; p <= cuoi; p++)
+        {
+            <a class="btn @(p == page ? "btn-primary" : "btn-outline") btn-sm"
+               asp-action="Chuyen" asp-route-page="@p"
+               asp-route-ngay="@ngay" asp-route-maTuyen="@maTuyen"
+               asp-route-maXe="@maXe" asp-route-trangThai="@trangThai">@p</a>
+        }
+
+        @if (page < totalPages)
+        {
+            <a class="btn btn-outline btn-sm" asp-action="Chuyen" asp-route-page="@(page + 1)"
+               asp-route-ngay="@ngay" asp-route-maTuyen="@maTuyen"
+               asp-route-maXe="@maXe" asp-route-trangThai="@trangThai">→</a>
+        }
+    </div>
+}
+
+<p style="font-size:12.5px; color:var(--muted); margin-top:14px;">
+    “Trùng lịch xe” = cùng một xe bị xếp hai chuyến chồng thời gian (tính cả lượt về).
+    “Xe khác vùng” = nhà xe không cùng tỉnh/thành với bến đi của tuyến.
+    Khi tạo chuyến mới, hệ thống tự chặn cả hai trường hợp.
+</p>
+
+<script>
+    /* Hủy chuyến: xác nhận + hỏi lý do (lý do này được gửi cho khách trong email) */
+    function huyChuyen(form) {
+        var moTa = form.dataset.mota || 'chuyến này';
+        if (!confirm('Hủy ' + moTa + '?\n\nHệ thống sẽ hủy toàn bộ đơn của chuyến và hoàn 100% cho khách đã thanh toán.'))
+            return false;
+
+        var lyDo = prompt('Lý do hủy (khách sẽ thấy trong email):', 'Nhà xe hủy chuyến');
+        if (lyDo === null) return false;
+
+        form.lyDo.value = lyDo;
+        return true;
+    }
+</script>

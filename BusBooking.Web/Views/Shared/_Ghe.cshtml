@@ -1,0 +1,36 @@
+@model GheDto
+@{
+    // Mọi ghế đều là ghế thường, cùng một giá — chỉ khác trạng thái bán
+    var css = Model.TrangThai switch
+    {
+        1 => "held",
+        2 => "sold",
+        3 => "locked",
+        _ => "free"
+    };
+    var title = Model.TrangThai switch
+    {
+        1 => $"Ghế {Model.SoGhe} · người khác đang giữ",
+        2 => $"Ghế {Model.SoGhe} · đã bán",
+        3 => $"Ghế {Model.SoGhe} · không mở bán",
+        _ => $"Ghế {Model.SoGhe} · {Model.GiaVe:N0} đ"
+    };
+
+    /* Nhãn cho trình đọc màn hình: chỉ "A01" là không đủ để biết ghế trống hay
+       đã bán, giá bao nhiêu. Trạng thái chọn đi qua aria-pressed (JS cập nhật). */
+    var nhan = Model.TrangThai switch
+    {
+        1 => $"Ghế {Model.SoGhe}, người khác đang giữ",
+        2 => $"Ghế {Model.SoGhe}, đã bán",
+        3 => $"Ghế {Model.SoGhe}, không mở bán",
+        _ => $"Ghế {Model.SoGhe}, còn trống, {Model.GiaVe:N0} đồng"
+    };
+}
+<button type="button" class="seat @css"
+        data-ma-ghe="@Model.MaGhe"
+        data-ten="@Model.SoGhe"
+        data-gia="@Model.GiaVe"
+        title="@title"
+        aria-label="@nhan"
+        aria-pressed="@(Model.TrangThai == 0 ? "false" : null)"
+        disabled="@(Model.TrangThai != 0)">@Model.SoGhe</button>

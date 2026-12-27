@@ -1,0 +1,13 @@
+# Khóa bí mật theo môi trường — không đẩy lên kho mã nguồn
+appsettings.Development.json
+appsettings.Local.json
+*.user
+
+# .NET
+bin/
+obj/
+.vs/
+
+# Dữ liệu sinh ra khi chạy
+App_Data/emails/
+*.log
